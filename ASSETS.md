@@ -6,18 +6,18 @@
 
 ## 3D 모델 (Kenney, kenney.nl)
 
-| 폴더 | 키트 (버전) | 개수 | 내용 | 받은 곳 |
+| 폴더 | 키트 (버전) | 남은 개수 | 내용 | 받은 곳 |
 |---|---|---:|---|---|
-| `assets/models/mini-characters` | Mini Characters (2.0) | 3 | 캐릭터 20명(skinned, 애니메이션 32개), 무기, 방패, 보조기구 | https://kenney.nl/assets/mini-characters |
-| `assets/models/cube-pets` | Cube Pets (2.0) | 1 | 동물 24종(부위별 rigid 애니메이션 8개: idle, walk, run, eat, dance, gesture 등) | https://kenney.nl/assets/cube-pets |
-| `assets/models/city-kit-suburban` | City Kit Suburban (2.0) | 18 | 주택 21종, 진입로, 울타리, 길, 나무 | https://kenney.nl/assets/city-kit-suburban |
+| `assets/models/mini-characters` | Mini Characters (2.0) | 3 | 원래 캐릭터 20명(skinned, 애니메이션 32개), 무기, 방패, 보조기구 | https://kenney.nl/assets/mini-characters |
+| `assets/models/cube-pets` | Cube Pets (2.0) | 1 | 원래 동물 24종(부위별 rigid 애니메이션 8개: idle, walk, run, eat, dance, gesture 등) | https://kenney.nl/assets/cube-pets |
+| `assets/models/city-kit-suburban` | City Kit Suburban (2.0) | 18 | 원래 주택 21종, 진입로, 울타리, 길, 나무 | https://kenney.nl/assets/city-kit-suburban |
 | `assets/models/car-kit` | Car Kit (3.1) | 10 | 승용차, 트럭, 카트, 바퀴, 부서진 부품 | https://kenney.nl/assets/car-kit |
 | `assets/models/nature-kit` | Nature Kit (2.1) | 14 | 나무, 바위, 꽃, 절벽, 다리, 텐트, 캠프파이어 | https://kenney.nl/assets/nature-kit |
 | `assets/models/city-kit-roads` | City Kit Roads (2.2) | 6 | 도로 타일(직선, 교차로, 횡단보도, 곡선, 다리), 가로등, 신호등, 표지판, 전봇대 | https://kenney.nl/assets/city-kit-roads |
 | `assets/models/city-kit-commercial` | City Kit Commercial (2.1) | 8 | 상가 건물, 고층 빌딩, 차양, 파라솔 | https://kenney.nl/assets/city-kit-commercial |
 
 - 키트마다 `Preview.png`(전체 미리보기)와 원본 `License.txt`가 들어 있습니다.
-- **정리:** 이 작품에서 쓰지 않는 모델 파일(561개)과 웹 트랙 전용 HDRI, PBR 텍스처는 제출 용량을 줄이려고 지웠습니다. 표의 개수는 지금 남아 있는 GLB 수입니다. 필요하면 Starter Pack 원본이나 git 기록(`git log --stat`)에서 되살릴 수 있습니다.
+- **정리:** 이 작품에서 쓰지 않는 모델 파일(562개)과 웹 트랙 전용 HDRI, PBR 텍스처는 제출 용량을 줄이려고 지웠습니다. 표의 개수는 지금 남아 있는 GLB 수입니다. 필요하면 Starter Pack 원본이나 git 기록(`git log --stat`)에서 되살릴 수 있습니다.
 - 원본 키트에는 FBX, OBJ 형식도 있습니다. 이 팩에는 GLB만 넣었습니다.
 - **Nature Kit 보정:** 원본 GLB는 색 값(baseColorFactor)을 sRGB로 저장하고 metallic을 1로 두어 glTF 규격과 맞지 않습니다. 그대로 쓰면 three.js에서 금속처럼 어둡게 보입니다. 이 팩의 파일은 색 값을 linear로 바꾸고 metallic을 0으로 고친 것입니다. 각 파일의 `asset.extras.p3_fixed`에 그 기록이 있습니다.
 - **크기 단위가 키트마다 다릅니다.** 도로와 상가 키트는 타일 한 장이 1 단위라 배율 8(타일 8 m)을 씁니다. `scene.json`의 `kitScale`이 키트별 기본 배율입니다(캐릭터 키 약 1.7 m 기준).
