@@ -10,6 +10,7 @@ import numpy as np
 
 PALETTE = ((1.0, 0.25, 0.3), (1.0, 0.8, 0.15), (0.3, 0.9, 0.4), (0.25, 0.7, 1.0),
            (0.8, 0.4, 1.0), (1.0, 0.55, 0.15), (1.0, 1.0, 1.0), (1.0, 0.45, 0.75))
+GOLD = (1, 6, 5)                # palette indices used by the reward shower: yellow, white, orange
 CONFETTI_COUNT = 260
 CONFETTI_LIFE = 4.5             # s
 FIREWORK_TIMES = (0.3, 0.8, 1.3, 1.8, 2.4, 3.0)      # s after the finish: one burst each
@@ -67,6 +68,28 @@ class Celebration:
         pos = self.center + np.stack([self.rng.uniform(-1, 1, n), self.rng.uniform(0.5, 1.5, n), self.rng.uniform(-1, 1, n)], axis=1)
         self._add(pos, vel, self.rng.integers(0, len(PALETTE), n), self.rng.uniform(0.07, 0.13, n),
                   self.rng.uniform(CONFETTI_LIFE * 0.7, CONFETTI_LIFE, n), np.full(n, 1.6))
+
+    def burst(self, center, count=70, drift=(0.0, 0.0, 0.0), ring=False):
+        """A small golden shower around `center` (a reward in the middle of the run). `drift` is added to the
+        speed of every spark, so the shower travels along with the runner. With `ring` a ring of sparks also
+        spreads out over the road. Several bursts can overlap; nothing is cleared."""
+        if self.t is None:
+            self.t = 0.0
+            self.pending = []                  # a reward shower has no fireworks
+        center, drift = np.asarray(center, float), np.asarray(drift, float)
+        n = count
+        ang = self.rng.uniform(0, 2 * math.pi, n)
+        out = self.rng.uniform(0.5, 3.5, n)
+        vel = np.stack([np.cos(ang) * out, self.rng.uniform(3.5, 8.0, n), np.sin(ang) * out], axis=1) + drift
+        pos = center + np.stack([self.rng.uniform(-0.3, 0.3, n), self.rng.uniform(0.0, 0.6, n), self.rng.uniform(-0.3, 0.3, n)], axis=1)
+        color = self.rng.choice(GOLD, n)
+        self._add(pos, vel, color, self.rng.uniform(0.06, 0.11, n), self.rng.uniform(1.0, 1.7, n), np.full(n, 1.4))
+        if ring:
+            m = 40
+            a = np.linspace(0, 2 * math.pi, m, endpoint=False)
+            v = np.stack([np.cos(a) * 6.0, np.full(m, 1.5), np.sin(a) * 6.0], axis=1) + drift
+            self._add(np.tile(center + (0.0, 0.3, 0.0), (m, 1)), v, np.full(m, GOLD[0]), np.full(m, 0.09),
+                      np.full(m, 1.0), np.full(m, 2.2))
 
     def _firework(self, forward):
         """A burst in front of the camera (`forward`: unit vector on the ground it looks along), so it is on screen."""

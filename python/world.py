@@ -19,6 +19,8 @@ MAX_HP = 20                 # 10 hearts, 2 HP each (like Minecraft)
 HIT_DAMAGE = 2
 INVULNERABLE_TIME = 1.0     # s without damage after a hit
 HEAL = 4                    # HP from one cup of water (2 hearts)
+STREAK_STEP = 5             # a reward at every 5th obstacle passed without touching it
+PASSED_BY = 3.0             # m past an obstacle before it counts as passed
 
 
 class World:
@@ -45,6 +47,14 @@ class World:
         self.on_hit = []                              # observers: f(event)
         self.on_state = []                            # observers: f(status)
         self.on_heal = []                             # observers: f(event)
+        self.on_reward = []                           # observers: f(event) with event kind "streak" or "section"
+        self.items = sorted(list(self.obstacles) + list(self.npcs), key=lambda o: o.s)   # everything to get past, in order
+        self.next_item = sum(1 for o in self.items if o.s + PASSED_BY < start_s)          # items before the start do not count
+        self.touched = set()                          # ids of the items the runner overlapped (a hit or not)
+        self.streak = 0                               # items passed in a row without touching one
+        self.best_streak = 0
+        self.passed = 0
+        self.last_section = course.section_of(start_s)
 
     # -- helpers -----------------------------------------------------------
     @property
@@ -94,6 +104,7 @@ class World:
             n.update(dt, self.dist)
         self.check_collision()
         self.check_water()
+        self.check_rewards()
         if self.status == self.RUN and f >= seg.length:
             if self.k < len(course.SEGMENTS) - 1:
                 self.k += 1                           # round the corner (the world position stays)
@@ -111,7 +122,30 @@ class World:
         plo, phi = self.player_box()
         found = collision3d.find_hit(plo, phi, near, self.margins)
         if found:
+            self.touched.add(id(found[0]))
+            self.streak = 0                           # touching an obstacle ends the streak, hit or not
             self.register_hit(*found)
+
+    def check_rewards(self):
+        """A reward for every STREAK_STEP obstacles passed cleanly in a row, and for entering a new section."""
+        while self.next_item < len(self.items) and self.items[self.next_item].s + PASSED_BY < self.dist:
+            item = self.items[self.next_item]
+            self.next_item += 1
+            if id(item) in self.touched:
+                continue
+            self.passed += 1
+            self.streak += 1
+            self.best_streak = max(self.best_streak, self.streak)
+            if self.streak % STREAK_STEP == 0:
+                self._reward("streak", count=self.streak)
+        if self.section > self.last_section:
+            self.last_section = self.section
+            self._reward("section", section=self.section)
+
+    def _reward(self, kind, **data):
+        e = self.log("reward", reward=kind, pos=self.pos.copy(), **data)
+        for f in self.on_reward:
+            f(e)
 
     def check_water(self):
         plo, phi = self.player_box()

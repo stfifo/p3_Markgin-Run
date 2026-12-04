@@ -133,7 +133,24 @@ def horn(path):
     print("saved", path, f"{len(pcm) / SR:.1f} s")
 
 
+def chime(path):
+    """assets/sounds/reward.wav: a bright coin-like two-note chime for a reward in the middle of the run."""
+    out = np.zeros(int(0.7 * SR))
+    for name, start, dur in (("E6", 0.0, 0.09), ("A6", 0.09, 0.5)):
+        n, s = int(dur * SR), int(start * SR)
+        out[s:s + n] += 0.45 * square(hz(midi(name)), n, 0.25) * envelope(n, attack=0.002, release=0.15, decay_to=0.2)
+    out /= np.max(np.abs(out)) / 0.55
+    pcm = (np.clip(out, -1, 1) * 32767).astype(np.int16)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+    print("saved", path, f"{len(pcm) / SR:.1f} s")
+
+
 if __name__ == "__main__":
     main()
+    chime(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "sounds", "reward.wav"))
     horn(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "sounds", "horn.wav"))
     fanfare(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "sounds", "fanfare.wav"))

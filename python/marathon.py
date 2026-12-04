@@ -101,6 +101,8 @@ class Game:
         self.sound.start_music("bgm.wav", 0.3)               # 8-bit style loop made by tools/make_bgm.py
         self.viz = CollisionViz()
         self.fx = Celebration()                       # confetti and fireworks at the finish
+        self.reward_fx = Celebration(seed=11)         # golden showers for the rewards in the middle of the run
+        self.reward_msg, self.reward_t = "", 0.0
         self.orbit = 0.0                              # camera turns around the runner after the finish
         self.blend = BlendControl()
 
@@ -183,9 +185,12 @@ class Game:
         self.feedback.shake_on = self.shake_on
         self.world.on_hit.append(self.viz.on_hit)
         self.world.on_heal.append(self.on_heal)
+        self.world.on_reward.append(self.on_reward)
         self.world.on_state.append(self.on_state)
         self.crossing = [False] * len(self.world.npcs)      # which crossers have already started (for their sound)
         self.fx.clear()
+        self.reward_fx.clear()
+        self.reward_msg, self.reward_t = "", 0.0
         self.orbit = 0.0
         self.world.runner.on_jump.append(lambda r: self.sound.play("throw", self.runner.pos, 0.6))
         self.world.runner.on_land.append(lambda r: self.sound.play("bounce", self.runner.pos, 0.5))
@@ -208,6 +213,19 @@ class Game:
         if status == World.FINISHED:                  # the finish line: fanfare, confetti, fireworks, camera turn
             self.sound.play("finish")
             self.fx.start(self.world.pos)
+
+    def on_reward(self, e):
+        """A reward in the middle of the run: a golden shower that travels with the runner, a chime and a banner."""
+        w = self.world
+        drift = w.segment.dir * w.runner.forward_speed
+        if e["reward"] == "section":
+            self.reward_fx.burst(w.pos, 110, drift, ring=True)
+            self.reward_msg = f"구간 {e['section'] + 1} 돌파!"
+        else:
+            self.reward_fx.burst(w.pos, 50 + 10 * (e["count"] // 5), drift, ring=e["count"] % 10 == 0)
+            self.reward_msg = f"연속 {e['count']}개 통과!"
+        self.reward_t = 1.6
+        self.sound.play("reward")
 
     def on_heal(self, e):
         self.feedback.message, self.feedback.message_t = f"물을 받았다!  HP +{e['hp'] - e['hp_before']}", 1.2
@@ -247,6 +265,8 @@ class Game:
         if w.status == World.FINISHED:
             self.orbit += 0.45 * dt                                      # a slow victory turn around the runner
         self.fx.update(dt, self.cam.forward_xz())
+        self.reward_fx.update(dt)
+        self.reward_t = max(0.0, self.reward_t - dt)
         diff = (self._camera_yaw() + self.orbit - self.cam.yaw + math.pi) % (2 * math.pi) - math.pi
         self.cam.yaw += diff * (1 - math.exp(-4.0 * dt))               # the camera turns with the route
         target = SLIDE_PITCH if w.runner.state == Runner.SLIDE else 0.0
@@ -305,10 +325,11 @@ class Game:
         visible = [self.scene.ground] + mover + self.npcs + crossing + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
         casters = mover + crossing + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
         self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)
-        if self.fx.active:
-            right = np.array([math.cos(self.cam.yaw), 0.0, -math.sin(self.cam.yaw)])
-            for c, tris in self.fx.billboards(right, np.array([0.0, 1.0, 0.0])).items():
-                self.renderer.draw_shapes(tris, GL_TRIANGLES, view, proj, PALETTE[c], depth=True)
+        right = np.array([math.cos(self.cam.yaw), 0.0, -math.sin(self.cam.yaw)])
+        for fx in (self.fx, self.reward_fx):
+            if fx.active:
+                for c, tris in fx.billboards(right, np.array([0.0, 1.0, 0.0])).items():
+                    self.renderer.draw_shapes(tris, GL_TRIANGLES, view, proj, PALETTE[c], depth=True)
         self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles], w.player_box(), w.margin)
         self.draw_hud(view, proj)
 
@@ -333,6 +354,12 @@ class Game:
         h.text(f"{min(w.dist, course.LENGTH):.0f} / {course.LENGTH:.0f} m", W - 24, 50, 20, (1, 1, 1, 0.85), "right")
         if self.feedback.hit_flash > 0:
             h.rect(0, 0, W, H, (1, 0.1, 0.1, 0.35 * self.feedback.hit_flash / 0.25))
+        if w.streak >= 2:                                                  # passed in a row without touching
+            h.text(f"연속 {w.streak}개 통과", 24, 50, 22, (1, 0.85, 0.3, 1))
+        if self.reward_t > 0:                                              # reward banner: pops in, then fades
+            k = self.reward_t / 1.6
+            size = 44 + int(16 * max(0.0, (k - 0.8) / 0.2))
+            h.text(self.reward_msg, W / 2, H * 0.27, size, (1, 0.87, 0.25, min(1.0, k * 3)), "center")
         if self.feedback.message_t > 0:
             h.text(self.feedback.message, W / 2, H * 0.2, 40, (1, 0.35, 0.3, min(1.0, self.feedback.message_t * 3)), "center")
         label = self.viz.label()
