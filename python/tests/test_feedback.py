@@ -107,6 +107,22 @@ class Visualisation(unittest.TestCase):
         viz.draw(r, None, None)
         self.assertEqual(len(r.calls), n)                                # gone afterwards
 
+    def test_the_box_follows_the_runner_while_it_is_shown(self):
+        w, viz, fb, snd, ob = crash("hurdle", 1)
+        run_until_hit(w, viz, fb)
+        at_hit = viz.shapes()
+        for _ in range(60):                                              # 1 s later the runner has moved on
+            w.update(DT)
+            viz.update(DT)
+        self.assertIsNotNone(viz.active)
+        box = w.player_box()
+        solid, _ = viz.shapes(box)
+        tris = np.array(solid)
+        self.assertTrue(np.allclose(tris.min(axis=0), box[0], atol=0.01) and np.allclose(tris.max(axis=0), box[1], atol=0.01))
+        self.assertFalse(np.allclose(np.array(at_hit[0]).min(axis=0), tris.min(axis=0), atol=0.5))   # not left behind
+        lo, hi = viz.grown(box)[1]
+        self.assertTrue(np.allclose(box[0] - lo, 0.15) and np.allclose(hi - box[1], 0.15))
+
     def test_dashes_follow_the_box_edges(self):
         lo, hi = np.zeros(3), np.array([1.0, 2.0, 3.0])
         pts = np.array(dashed_lines(lo, hi))

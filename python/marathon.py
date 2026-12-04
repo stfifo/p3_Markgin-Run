@@ -254,8 +254,7 @@ class Game:
         view, proj = self.view(), self.cam.proj(W / H)
         w = self.world
         d = np.linalg.norm(self.centers - self.runner.pos[[0, 2]], axis=1)
-        blink = w.invulnerable > 0 and int(self.t * 12) % 2 == 0       # the runner blinks while invulnerable
-        mover = [] if blink else [self.runner]
+        mover = [self.runner]
         cups = [c for i, c in enumerate(self.cups) if i not in w.taken]
         crossing = [inst for inst, n in zip(self.npc_runners, w.npcs) if not n.done]
         visible = [self.scene.ground] + mover + self.npcs + crossing + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
@@ -289,7 +288,7 @@ class Game:
             h.text(self.feedback.message, W / 2, H * 0.2, 40, (1, 0.35, 0.3, min(1.0, self.feedback.message_t * 3)), "center")
         label = self.viz.label()
         if label:
-            p = project(self.viz.label_anchor() + (0, 0.25, 0), view, proj, W, H)
+            p = project(self.viz.label_anchor(w.player_box()) + (0, 0.25, 0), view, proj, W, H)
             if p:
                 h.text(label, p[0], p[1] - 30, 22, (1, 0.3, 0.3, 1), "center")
         if w.status == World.READY:

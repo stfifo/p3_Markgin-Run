@@ -74,19 +74,29 @@ class CollisionViz:
         names = {"hurdle": "허들", "bar": "낮은 바", "wall": "벽", "npc": "러너"}
         return f"{names[a['kind']]}  구간 {a['section'] + 1}  margin +{a['margin']:.2f} m"
 
-    def label_anchor(self):
-        lo, hi = self.active["expanded"]
+    def grown(self, player_box=None):
+        """(runner box, runner box grown by the margin): the box at the collision, or, while it is
+        shown, the runner's current box so that it stays on the runner's body."""
+        a = self.active
+        if player_box is None:
+            return a["actual"], a["expanded"]
+        m = a["margin"]
+        return player_box, (player_box[0] - m, player_box[1] + m)
+
+    def label_anchor(self, player_box=None):
+        lo, hi = self.grown(player_box)[1]
         return np.array([(lo[0] + hi[0]) / 2, hi[1], (lo[2] + hi[2]) / 2])
 
-    def shapes(self):
-        """(solid triangles, dashed lines) of the collision being shown, or None."""
-        a = self.active
-        if not a:
+    def shapes(self, player_box=None):
+        """(solid triangles, dashed lines) of the collision being shown, or None.
+        With player_box the boxes follow the runner for the whole time they are shown."""
+        if not self.active:
             return None
-        return solid_triangles(*a["actual"], grow=SOLID_GROW), dashed_lines(*a["expanded"])
+        actual, expanded = self.grown(player_box)
+        return solid_triangles(*actual, grow=SOLID_GROW), dashed_lines(*expanded)
 
     def draw(self, renderer, view, proj, obstacle_boxes=(), player_box=None):
-        shapes = self.shapes()
+        shapes = self.shapes(player_box)
         if shapes:
             solid, dashed = shapes
             renderer.draw_shapes(solid, GL_TRIANGLES, view, proj, RED, depth=True, alpha=SOLID_ALPHA)
