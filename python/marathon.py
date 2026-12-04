@@ -350,6 +350,10 @@ def handle_key(game, key):
     return True
 
 
+GAME_KEYS = (pygame.K_SPACE, pygame.K_r, pygame.K_b, pygame.K_c, pygame.K_n, pygame.K_m,
+             pygame.K_0, pygame.K_1, pygame.K_2, pygame.K_3)
+
+
 def main():
     setup_window()
     pygame.key.stop_text_input()          # no text input: a Korean (or other) input method must not swallow the letter keys
@@ -365,6 +369,7 @@ def main():
         game.start()
     clock = pygame.time.Clock()
     sim_t, fps_t = 0.0, 0.0
+    keylog = bool(os.environ.get("CG_KEYLOG"))
     print(__doc__)
     running = True
     while running:
@@ -377,6 +382,9 @@ def main():
             if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
                 running = False
             elif e.type == pygame.KEYDOWN:
+                if keylog:                            # CG_KEYLOG=1: what does the keyboard send? (input method check)
+                    print(f"KEYDOWN key={e.key} name={pygame.key.name(e.key)!r} unicode={e.unicode!r} scancode={e.scancode}"
+                          f"  -> {'game key' if e.key in GAME_KEYS else 'not a game key'}")
                 if handle_key(game, e.key):
                     pass
                 elif e.key == pygame.K_F12:
