@@ -77,7 +77,6 @@ p3_3d/
 │   ├── collision3d.py     AABB + margin 충돌 판정
 │   ├── npc.py             가로지르는 NPC 러너, 자동차, 강아지 떼
 │   ├── autopilot.py       코스를 스스로 달리는 입력 생성기
-│   │   ── 표시 ──
 │   ├── renderer.py        렌더러
 │   ├── hud.py             2D HUD
 │   ├── viz.py             충돌 박스 시각화
@@ -156,7 +155,8 @@ uv run perf.py                               # 오토파일럿으로 코스 전�
 
 ## 출처와 라이선스
 
-이 작품에 새로 내려받은 에셋은 없습니다. Starter Pack에 들어 있던 에셋 중 아래만 쓰고, 쓰지 않는 모델과 소리는 지웠습니다. 외부 에셋은 모두 **CC0**(Creative Commons Zero, 출처 표기 없이 수정, 공개, 상업적 사용 가능)이고, 그래도 출처를 적습니다. 각 키트의 원본 `License.txt`는 `assets/models/<키트>/`와 `assets/sounds/library/<폴더>/`에 있습니다.
+- 외부 에셋은 모두 **CC0**(Creative Commons Zero, 출처 표기 없이 수정, 공개, 상업적 사용 가능)
+- 각 키트의 원본 `License.txt`는 `assets/models/<키트>/`와 `assets/sounds/library/<폴더>/`에 있습니다.
 
 ### 3D 모델 (Kenney, [https://kenney.nl](https://kenney.nl), CC0)
 
@@ -180,7 +180,7 @@ uv run perf.py                               # 오토파일럿으로 코스 전�
 | 발소리, 착지, 충돌, 시작과 선택, 이동     | `step_hard_*`, `step_grass_*`, `bounce_*`, `wall_*`, `select_0`, `move_0` | Kenney [Impact Sounds](https://kenney.nl/assets/impact-sounds), [Interface Sounds](https://kenney.nl/assets/interface-sounds)                  | CC0                                 |
 | 강아지 짖는 소리                   | `bark_0..1`                                                               | OpenGameArt "dog barking mono" by HaelDB, [https://opengameart.org/content/dog-barking-mono](https://opengameart.org/content/dog-barking-mono) | CC0 (OGA-BY 3.0과 이중 라이선스 중 CC0를 따름) |
 | 점프 소리                       | `throw_0..1`                                                              | earshot 0.4.1([https://github.com/Leonxlnx/earshot)의](https://github.com/Leonxlnx/earshot)의) 소리 은행을 코드로 렌더링                                    | earshot 코드는 MIT. 녹음이 아니라 코드로 만든 소리  |
-| 배경음악, 자동차 경적, 보상 차임, 결승 팡파르 | `bgm.wav`, `horn.wav`, `reward.wav`, `fanfare.wav`                        | 직접 작곡하고 `tools/make_bgm.py`가 사각파, 삼각파, 노이즈로 합성. 어떤 게임의 곡도 가져오지 않음                                                                              | 직접 만든 소리 (CC0로 사용 가능)               |
+| 배경음악, 자동차 경적, 보상 차임, 결승 팡파르 | `bgm.wav`, `horn.wav`, `reward.wav`, `fanfare.wav`                        | 직접 작곡하고 `tools/make_bgm.py`가 사각파, 삼각파, 노이즈로 합성.                                                                         | 직접 만든 소리 (CC0로 사용 가능)               |
 
 
 ### 코드로 만든 것과 글꼴
