@@ -47,6 +47,8 @@ from scene import ROOT, Instance, Scene, srgb_hex_to_linear
 
 CULL = 70.0             # metres: farther objects are not drawn (the town has 860 props); fog already hides most of them
 TRACK_STEP = 4.0          # metres: the drawn piece of the route is rebuilt this often
+BARKS = 4                # barks while a dog pack crosses
+BARK_EVERY = 0.4         # s between two barks
 NEAR_CROSSER = 45.0      # metres: crossers farther than this are neither moved nor drawn
 SHADOW_CULL = 36.0      # metres: only objects this close cast shadows (the shadow map is 48 m wide)
 
@@ -195,6 +197,8 @@ class Game:
         self.world.on_reward.append(self.on_reward)
         self.world.on_state.append(self.on_state)
         self.crossing = [False] * len(self.world.npcs)      # which crossers have already started (for their sound)
+        self.barks = [0] * len(self.world.npcs)             # barks a dog pack has made, and the time of the next one
+        self.bark_at = [0.0] * len(self.world.npcs)
         self.fx.clear()
         self.reward_fx.clear()
         self.reward_msg, self.reward_t = "", 0.0
@@ -304,7 +308,12 @@ class Game:
         for i, (parts, n) in enumerate(zip(self.crossers, w.npcs)):    # the crossers: runners, cars, dogs
             if n.active and not self.crossing[i]:                      # it sets off: a bark or a horn
                 self.crossing[i] = True
-                self.sound.play({"dogs": "bark", "car": "horn"}.get(n.kind, "move"), n.position)
+                if n.kind != "dogs":
+                    self.sound.play({"car": "horn"}.get(n.kind, "move"), n.position)
+            if n.kind == "dogs" and n.active and not n.done and self.barks[i] < BARKS and w.t >= self.bark_at[i]:
+                self.barks[i] += 1                                     # a pack keeps barking while it crosses
+                self.bark_at[i] = w.t + BARK_EVERY
+                self.sound.play("bark", n.position)
             if abs(n.s - w.dist) > NEAR_CROSSER:
                 continue
             heading = heading_of(n.direction)
