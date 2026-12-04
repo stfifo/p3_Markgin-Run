@@ -30,10 +30,10 @@ def trial(i, pilot, lateral=None):
 
 
 class Npc(unittest.TestCase):
-    def test_one_npc_in_section_2_two_in_section_3(self):
+    def test_one_two_and_four_runners_in_the_three_sections(self):
         sections = [n.section for n in npc.build_npcs()]
-        self.assertEqual(sections, [1, 2, 2])
-        self.assertEqual([n.speed for n in npc.build_npcs()], [2.0, 3.0, 3.0])
+        self.assertEqual([sections.count(k) for k in (0, 1, 2)], [1, 2, 4])
+        self.assertEqual([n.speed for n in npc.build_npcs()], [2.0, 2.0, 2.5, 3.0, 3.0, 3.0, 3.0])
 
     def test_npc_waits_beside_the_lane_then_crosses_it(self):
         n = npc.build_npcs()[0]
@@ -46,7 +46,7 @@ class Npc(unittest.TestCase):
         self.assertFalse(n.solid)
 
     def test_standing_on_the_side_it_leaves_passes(self):
-        self.assertGreaterEqual(len(testable()), 3)
+        self.assertGreaterEqual(len(testable()), 5)
         for i in testable():
             w, n = trial(i, Autopilot(), lateral=None)
             self.assertEqual(w.hits, 0, i)
@@ -65,7 +65,7 @@ class Npc(unittest.TestCase):
                 n = world.npcs[0]
                 k["jump"] = -4.0 < n.s - world.dist < 1.0
                 return k
-        w, n = trial(1, Jumper(mistakes=("npc",)), lateral=-n_side(1) * 1.6)
+        w, n = trial(3, Jumper(mistakes=("npc",)), lateral=-n_side(3) * 1.6)
         self.assertEqual(w.hits, 1)
 
     def test_whole_course_with_the_autopilot_has_no_hit(self):

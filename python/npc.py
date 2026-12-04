@@ -120,7 +120,7 @@ class DogPack(Crosser):
 # crossing points are in the middle of the gaps between two fixed obstacles (s = 23 + 14k),
 # away from corners and water stations, and after the first wall (it decides the safe side)
 # (s, speed in m/s)
-SPECS = ((303.0, 2.0), (401.0, 3.0), (443.0, 3.0))                         # runners: section 2 x1, section 3 x2
+SPECS = ((121.0, 2.0), (303.0, 2.0), (345.0, 2.5), (401.0, 3.0), (443.0, 3.0), (457.0, 3.0), (513.0, 3.0))   # runners: 1 / 2 / 4 per section
 CAR_SPECS = ((191.0, 7.0, "car-kit/taxi.glb"), (387.0, 7.0, "car-kit/delivery.glb"))   # section 2 x1, section 3 x1
 PACK_SPECS = ((149.0, 3.5), (233.0, 3.5), (429.0, 4.0), (499.0, 4.0))      # section 1 x1, section 2 x1, section 3 x2
 

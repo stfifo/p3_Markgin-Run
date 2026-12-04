@@ -29,8 +29,9 @@ class Layout(unittest.TestCase):
         count = {}
         for c in npc.build_crossers():
             count[(c.section, c.kind)] = count.get((c.section, c.kind), 0) + 1
-        self.assertEqual(count, {(0, "dogs"): 1, (1, "car"): 1, (1, "dogs"): 1, (1, "npc"): 1,
-                                 (2, "car"): 1, (2, "dogs"): 2, (2, "npc"): 2})
+        self.assertEqual(count, {(0, "dogs"): 1, (0, "npc"): 1,
+                                 (1, "car"): 1, (1, "dogs"): 1, (1, "npc"): 2,
+                                 (2, "car"): 1, (2, "dogs"): 2, (2, "npc"): 4})
 
     def test_in_order_and_not_on_fixed_obstacles(self):
         cs = npc.build_crossers()
