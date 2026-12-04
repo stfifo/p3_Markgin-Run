@@ -44,7 +44,7 @@ from world import MAX_HP, World
 from scene import ROOT, Instance, Scene, srgb_hex_to_linear
 
 
-CULL = 100.0            # metres: farther objects are not drawn (the town has 860 props)
+CULL = 70.0             # metres: farther objects are not drawn (the town has 860 props); fog already hides most of them
 TRACK_STEP = 4.0          # metres: the drawn piece of the route is rebuilt this often
 NEAR_CROSSER = 45.0      # metres: crossers farther than this are neither moved nor drawn
 SHADOW_CULL = 36.0      # metres: only objects this close cast shadows (the shadow map is 48 m wide)

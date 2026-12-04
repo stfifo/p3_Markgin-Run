@@ -3,9 +3,9 @@
  "sim_seconds": 109.0,
  "hits": 0,
  "status": "FINISHED",
- "avg_ms": 18.29,
- "avg_fps": 54.7,
- "p99_ms": 32.56,
- "fps_1pct_low": 30.7,
- "worst_ms": 765.7
+ "avg_ms": 13.12,
+ "avg_fps": 76.2,
+ "p99_ms": 19.82,
+ "fps_1pct_low": 50.5,
+ "worst_ms": 163.2
 }
