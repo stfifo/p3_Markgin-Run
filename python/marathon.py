@@ -280,7 +280,7 @@ class Game:
             right = np.array([math.cos(self.cam.yaw), 0.0, -math.sin(self.cam.yaw)])
             for c, tris in self.fx.billboards(right, np.array([0.0, 1.0, 0.0])).items():
                 self.renderer.draw_shapes(tris, GL_TRIANGLES, view, proj, PALETTE[c], depth=True)
-        self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles], w.player_box())
+        self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles], w.player_box(), w.margin)
         self.draw_hud(view, proj)
 
     def draw_hud(self, view, proj):

@@ -15,6 +15,7 @@ from OpenGL.GL import GL_LINES, GL_TRIANGLES
 
 SHOW_TIME = 2.0
 RED = (1.0, 0.15, 0.15)
+YELLOW = (1.0, 0.85, 0.1)
 DASH = 0.25                 # m
 GAP = 0.15                  # m
 SOLID_ALPHA = 0.5           # the solid box is half see-through, so the runner stays visible
@@ -95,7 +96,7 @@ class CollisionViz:
         actual, expanded = self.grown(player_box)
         return solid_triangles(*actual, grow=SOLID_GROW), dashed_lines(*expanded)
 
-    def draw(self, renderer, view, proj, obstacle_boxes=(), player_box=None):
+    def draw(self, renderer, view, proj, obstacle_boxes=(), player_box=None, margin=0.0):
         shapes = self.shapes(player_box)
         if shapes:
             solid, dashed = shapes
@@ -106,4 +107,7 @@ class CollisionViz:
             boxes = list(obstacle_boxes) + ([player_box] if player_box else [])
             if boxes:
                 renderer.draw_boxes(boxes, view, proj, color=(0.2, 0.9, 1.0))
+                self.draw_calls += 1
+            if player_box and margin > 0:                   # the box that is really tested: the runner's box grown by the section margin
+                renderer.draw_shapes(dashed_lines(player_box[0] - margin, player_box[1] + margin), GL_LINES, view, proj, YELLOW, depth=False)
                 self.draw_calls += 1

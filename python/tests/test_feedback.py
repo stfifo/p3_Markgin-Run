@@ -140,6 +140,20 @@ class Visualisation(unittest.TestCase):
         viz.draw(r, None, None, boxes, (np.zeros(3), np.ones(3)))        # plus the runner's own box
         self.assertEqual(r.calls[-1], ("boxes", len(boxes) + 1))
 
+    def test_b_key_also_draws_the_margin_box_of_the_runner(self):
+        viz, r = CollisionViz(), FakeRenderer()
+        viz.show_all = True
+        box = (np.zeros(3), np.ones(3))
+        viz.draw(r, None, None, [], box, 0.0)                            # section 1: margin 0, nothing extra
+        self.assertEqual([c[0] for c in r.calls], ["boxes"])
+        r.calls.clear()
+        viz.draw(r, None, None, [], box, 0.30)                           # section 3: the grown box is drawn too
+        self.assertEqual([c[0] for c in r.calls], ["boxes", "shapes"])
+        pts = np.array(dashed_lines(box[0] - 0.30, box[1] + 0.30))
+        self.assertEqual(r.calls[-1], ("shapes", len(pts)))
+        self.assertAlmostEqual(pts.min(), -0.30)
+        self.assertAlmostEqual(pts.max(), 1.30)
+
 
 class FeedbackOnHit(unittest.TestCase):
     def test_four_feedbacks_per_collision(self):
