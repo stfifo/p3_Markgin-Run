@@ -7,7 +7,7 @@ Controls
   Up             jump (tap = small hop, hold = high jump; also steerable in the air)
   Down           slide
   Space          start        R   restart        Esc   quit        F12   screenshot
-  B  show all obstacle boxes    C  screen shake on/off    M  mute
+  B  show all obstacle boxes    C  screen shake on/off    M  mute    P  route on the road on/off
   N  animation blend panel (1 / 2 / 3 = cross-fade 0.0 / 0.2 / 1.0 s)
 The runner moves forward by itself along the winding course (see course.py).
 """
@@ -38,6 +38,7 @@ from feedback import Feedback
 from hud import Hud, project
 from runner import Runner
 from sound import Sound
+from trackviz import BAND_ALPHA, RAIL_ALPHA, SECTION_COLOR, Trail, track_shapes
 from viz import CollisionViz
 from world import MAX_HP, World
 from scene import ROOT, Instance, Scene, srgb_hex_to_linear
@@ -130,14 +131,8 @@ class Game:
             lo, hi = course.oriented_box(course.SEGMENTS[seg_i], fwd, 0.0, 0.5, course.LANE_HALF, 0.0, 0.03)
             self.things.append(box_instance(lo, hi, color, "line"))
 
-        # the route is drawn on the road in advance: a dashed guide line in the colour of each section
-        guide = ("#2e86c1", "#d4ac0d", "#c0392b")
-        for seg in course.SEGMENTS:
-            f = 2.0
-            while f < seg.length - 1.0:
-                lo, hi = course.oriented_box(seg, f, 0.0, 2.0, 0.22, 0.012, 0.035)
-                self.things.append(box_instance(lo, hi, guide[course.section_of(seg.s0 + f)], "guide"))
-                f += 4.0
+        self.trail = Trail()                          # the route is drawn on the road (trackviz.py): band, rails, arrows, trail
+        self.show_track = True                        # P key
         # water stations: a worker beside the lane holds out a cup (the cup disappears when taken)
         self.cups, self.npcs = [], []
         for st in course.STATIONS:
@@ -196,6 +191,7 @@ class Game:
         self.world.runner.on_land.append(lambda r: self.sound.play("bounce", self.runner.pos, 0.5))
         self.step_t = 0.0
         self.viz.active = None
+        self.trail.clear()
         self.runner.pos[:] = self.world.pos
         self.runner.heading = heading_of(self.world.segment.dir)
         self.runner.pitch = 0.0
@@ -259,6 +255,8 @@ class Game:
             if self.step_t >= 0.25:
                 self.step_t = 0.0
                 self.sound.play("step_hard", w.pos, 0.8)
+        if w.status == World.RUN:
+            self.trail.add(w.pos)
         r.pos[:] = w.pos
         r.pos[1] = w.runner.y                                          # height above the road
         r.heading = turn_toward(r.heading, heading_of(w.segment.dir), 10.0, dt)
@@ -325,6 +323,8 @@ class Game:
         visible = [self.scene.ground] + mover + self.npcs + crossing + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
         casters = mover + crossing + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
         self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)
+        if self.show_track:
+            self.draw_track(view, proj)
         right = np.array([math.cos(self.cam.yaw), 0.0, -math.sin(self.cam.yaw)])
         for fx in (self.fx, self.reward_fx):
             if fx.active:
@@ -332,6 +332,22 @@ class Game:
                     self.renderer.draw_shapes(tris, GL_TRIANGLES, view, proj, PALETTE[c], depth=True)
         self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles], w.player_box(), w.margin)
         self.draw_hud(view, proj)
+
+    def draw_track(self, view, proj):
+        """The route on the road: translucent band, rails, chevrons, the corner arrow and the runner's trail."""
+        r, shapes = self.renderer, track_shapes(self.world.dist)
+        for sec in range(3):
+            if f"band{sec}" in shapes:
+                r.draw_shapes(shapes[f"band{sec}"], GL_TRIANGLES, view, proj, SECTION_COLOR[sec], depth=True, alpha=BAND_ALPHA)
+            if f"rail{sec}" in shapes:
+                r.draw_shapes(shapes[f"rail{sec}"], GL_TRIANGLES, view, proj, SECTION_COLOR[sec], depth=True, alpha=RAIL_ALPHA)
+        if "chevron" in shapes:
+            r.draw_shapes(shapes["chevron"], GL_TRIANGLES, view, proj, (1.0, 1.0, 1.0), depth=True, alpha=0.65)
+        if "arrow" in shapes:
+            r.draw_shapes(shapes["arrow"], GL_TRIANGLES, view, proj, (1.0, 0.82, 0.2), depth=True, alpha=0.9)
+        old, new = self.trail.triangles(self.world.pos)
+        r.draw_shapes(old, GL_TRIANGLES, view, proj, (0.4, 1.0, 0.9), depth=True, alpha=0.35)
+        r.draw_shapes(new, GL_TRIANGLES, view, proj, (0.4, 1.0, 0.9), depth=True, alpha=0.8)
 
     def draw_hud(self, view, proj):
         h, w = self.hud, self.world
@@ -390,7 +406,7 @@ class Game:
             h.text("R 또는 Space: 다시 시작", W / 2, H * 0.35 + 108, 20, (1, 1, 1, 0.8), "center")
         if self.blend.visible:
             self.blend.draw(h, self.runner.animator, W - 360, 100)
-        h.text("B 충돌 박스   C 화면 흔들림 " + ("켬" if self.feedback.shake_on else "끔") + "   M 소리   N 애니메이션 블렌딩   R 다시 시작",
+        h.text("B 충돌 박스   C 화면 흔들림 " + ("켬" if self.feedback.shake_on else "끔") + "   M 소리   P 경로 표시 " + ("켬" if self.show_track else "끔") + "   N 애니메이션 블렌딩   R 다시 시작",
                24, H - 34, 18, (1, 1, 1, 0.7))
         h.end()
 
@@ -413,7 +429,7 @@ class Game:
 # with a Korean input method on, pressing B sends the letter "ㅠ" (key 12640) but the same scancode.
 KEY_BY_SCANCODE = {
     pygame.KSCAN_SPACE: pygame.K_SPACE, pygame.KSCAN_R: pygame.K_r, pygame.KSCAN_B: pygame.K_b,
-    pygame.KSCAN_C: pygame.K_c, pygame.KSCAN_N: pygame.K_n, pygame.KSCAN_M: pygame.K_m,
+    pygame.KSCAN_C: pygame.K_c, pygame.KSCAN_N: pygame.K_n, pygame.KSCAN_P: pygame.K_p, pygame.KSCAN_M: pygame.K_m,
     pygame.KSCAN_0: pygame.K_0, pygame.KSCAN_1: pygame.K_1, pygame.KSCAN_2: pygame.K_2,
     pygame.KSCAN_3: pygame.K_3, pygame.KSCAN_ESCAPE: pygame.K_ESCAPE, pygame.KSCAN_F12: pygame.K_F12,
 }
@@ -435,6 +451,8 @@ def handle_key(game, key):
     elif key == pygame.K_c:
         game.feedback.toggle_shake()
         game.shake_on = game.feedback.shake_on
+    elif key == pygame.K_p:
+        game.show_track = not game.show_track
     elif key == pygame.K_n:
         game.blend.toggle()
     elif key in (pygame.K_0, pygame.K_1, pygame.K_2, pygame.K_3):
@@ -446,7 +464,7 @@ def handle_key(game, key):
     return True
 
 
-GAME_KEYS = (pygame.K_SPACE, pygame.K_r, pygame.K_b, pygame.K_c, pygame.K_n, pygame.K_m,
+GAME_KEYS = (pygame.K_SPACE, pygame.K_r, pygame.K_p, pygame.K_b, pygame.K_c, pygame.K_n, pygame.K_m,
              pygame.K_0, pygame.K_1, pygame.K_2, pygame.K_3)
 
 
