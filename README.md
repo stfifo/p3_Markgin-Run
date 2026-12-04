@@ -70,11 +70,11 @@ uv run perf.py                               # 오토파일럿으로 코스 전�
 
 | 변수 | 뜻 |
 |---|---|
-| `CG_AUTO=1` 또는 `demo` | 오토파일럿이 대신 달림. `demo`는 정해 둔 장애물 6개를 일부러 실패하고 키 조작도 흉내 냄 |
+| `CG_AUTO=1` | 오토파일럿이 대신 달림 |
 | `CG_MISTAKE=hurdle,bar,wall` | 오토파일럿이 그 종류의 장애물을 일부러 실패 |
 | `CG_S=150` | 코스의 150 m 지점에서 시작 |
 | `CG_SHOT=파일.png`, `CG_SHOT_SEC=2.0` | 창을 숨기고 그 시간이 지난 장면을 저장한 뒤 종료 |
-| `CG_REC=파일.mp4` | 장면을 mp4로 녹화하고 효과음을 섞어 넣음 (ffmpeg 필요). 시연 영상은 `CG_AUTO=demo CG_REC=video.mp4 uv run marathon.py` |
+| `CG_BOXES=1` | 모든 장애물 박스를 처음부터 표시 (B키와 같음) |
 | `CG_LOG=파일.jsonl` | 게임이 끝나면 이벤트 로그(충돌, 상태 전환, 회복, 피드백)를 저장 |
 
 ## 출처와 라이선스

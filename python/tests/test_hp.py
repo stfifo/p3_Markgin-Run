@@ -17,7 +17,7 @@ def hurdle():
 
 def crash_into(ob):
     """A world whose runner runs straight into `ob`; stops at the hit."""
-    w = World(start_s=ob.s - 8.0, obstacles=[ob])
+    w = World(start_s=ob.s - 8.0, obstacles=[ob], npcs=[])
     w.start()
     play(w, Autopilot(mistakes=("hurdle", "bar", "wall")), 5.0, until=lambda w: w.hits > 0)
     return w
@@ -50,7 +50,7 @@ class Stumble(unittest.TestCase):
 
 class Hp(unittest.TestCase):
     def setUp(self):
-        self.w = World(start_s=0.0, obstacles=[])      # only the hits the test registers
+        self.w = World(start_s=0.0, obstacles=[], npcs=[])      # only the hits the test registers
         self.w.start()
         self.ob = hurdle()
         self.box = (self.ob.lo, self.ob.hi)
@@ -88,7 +88,7 @@ class Hp(unittest.TestCase):
         self.assertEqual(self.w.hp, 0)
 
     def test_finish_when_the_route_ends(self):
-        w = World(start_s=course.LENGTH - 6.0, obstacles=[])
+        w = World(start_s=course.LENGTH - 6.0, obstacles=[], npcs=[])
         w.start()
         play(w, Autopilot(), 5.0)
         self.assertEqual(w.status, World.FINISHED)

@@ -1,5 +1,5 @@
 """An input generator that plays the course: used by the tests, the fps measurement
-and the demo video (CG_AUTO=1). It looks at the next obstacle and presses the keys
+and the autopilot run (CG_AUTO=1). It looks at the next obstacle and presses the keys
 a player would: jump for a hurdle, slide under a bar, step aside for a wall.
 
 `jitter` shifts the timing by that many metres so the tests can check that the
@@ -14,6 +14,7 @@ JUMP_LEAD = 0.464       # s: jump this long before the obstacle (the clear windo
 SLIDE_LEAD = 0.30       # s: slide starts this long before the obstacle (a slide lasts 0.6 s)
 STEER_DISTANCE = 14.0   # m: start moving aside this early for a wall
 SIDE_TARGET = 1.6       # m from the lane centre
+NPC_DISTANCE = 12.0      # m: look this far ahead for an NPC runner
 SLIDE_BRAKE = 10.0      # m/s^2 used to predict where the sideways glide stops
 
 
@@ -44,6 +45,9 @@ class Autopilot:
             if st and (ob is None or ob.s > st.s):        # a station comes first: take the cup
                 keys["right"] = world.lat < st.cup_lateral - 0.15
                 return keys
+        npc = next((n for n in world.npcs if not n.done and -2.0 < n.s - world.dist < NPC_DISTANCE), None)
+        if npc and "npc" not in self.mistakes and (ob is None or npc.s < ob.s or ob.kind != "wall"):
+            self._steer(world, npc.side * SIDE_TARGET, keys)     # stand where the NPC has already left
         if ob is None or ob.kind in self.mistakes or world.obstacles.index(ob) in self.fail_at:
             return keys
         r = world.runner
@@ -53,14 +57,18 @@ class Autopilot:
             keys["jump"] = -3.0 < d <= v * JUMP_LEAD
         elif ob.kind == "bar":
             keys["down"] = -2.0 < d <= v * SLIDE_LEAD
-        elif ob.kind == "wall" and d < STEER_DISTANCE:
-            target = -wall_side(ob) * SIDE_TARGET
-            stop = world.lat + r.lat_v * abs(r.lat_v) / (2 * SLIDE_BRAKE)   # where it would stop if released now
-            if stop < target - 0.1:
-                keys["right"] = True
-            elif stop > target + 0.1:
-                keys["left"] = True
+        elif ob.kind == "wall" and d < STEER_DISTANCE and not (npc and npc.s < ob.s):
+            self._steer(world, -wall_side(ob) * SIDE_TARGET, keys)
         return keys
+
+    @staticmethod
+    def _steer(world, target, keys):
+        """Hold left or right so that the runner stops at `target` (lateral offset)."""
+        stop = world.lat + world.runner.lat_v * abs(world.runner.lat_v) / (2 * SLIDE_BRAKE)   # where it stops if released now
+        if stop < target - 0.1:
+            keys["right"], keys["left"] = True, False
+        elif stop > target + 0.1:
+            keys["left"], keys["right"] = True, False
 
 
 def play(world, pilot, seconds, dt=1 / 60, until=None):

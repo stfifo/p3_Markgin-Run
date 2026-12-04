@@ -34,7 +34,7 @@ class FakeSound:
 def crash(ob_kind, section):
     """A run that crashes into the first obstacle of that kind in that section; returns (world, viz, feedback, sound)."""
     ob = [o for o in course.OBSTACLES if o.kind == ob_kind and o.section == section][0]
-    w = World(start_s=ob.s - 8.0, obstacles=[ob])
+    w = World(start_s=ob.s - 8.0, obstacles=[ob], npcs=[])
     viz, snd = CollisionViz(), FakeSound()
     fb = Feedback(w, snd)
     w.on_hit.append(viz.on_hit)

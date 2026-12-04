@@ -14,7 +14,6 @@ The runner moves forward by itself along the winding course (see course.py).
 import json
 import math
 import os
-import subprocess
 import time
 
 import OpenGL
@@ -23,11 +22,12 @@ import numpy as np
 import pygame
 
 import course
+import npc
 from actors import heading_of, turn_toward
 from boxmodel import BoxModel
 from camera import FollowCamera, look_at, rotate_y, scale, translate
 from gltf import Animator
-from main import H, W, read_frame, screenshot, setup_window
+from main import H, W, screenshot, setup_window
 from physics import make_collider
 from renderer import Renderer
 from animhud import BlendControl
@@ -125,13 +125,19 @@ class Game:
         # water stations: a worker beside the lane holds out a cup (the cup disappears when taken)
         self.cups, self.npcs = [], []
         for st in course.STATIONS:
-            npc = scene.make({"model": "mini-characters/character-worker.glb", "pos": [0, 0, 0], "scale": 2.2})
-            npc.pos[:] = st.npc_pos
-            npc.heading = heading_of(st.npc_dir)
-            npc.animator = Animator(npc.model, "holding-right")
-            self.npcs.append(npc)
+            worker = scene.make({"model": "mini-characters/character-worker.glb", "pos": [0, 0, 0], "scale": 2.2})
+            worker.pos[:] = st.npc_pos
+            worker.heading = heading_of(st.npc_dir)
+            worker.animator = Animator(worker.model, "holding-right")
+            self.npcs.append(worker)
             self.cups.append(box_instance(st.lo, st.hi, "#3fa9f5", "cup"))
         self.station_things = self.npcs + self.cups
+        self.npc_runners = []                           # runners that cross the lane (npc.py)
+        for _ in range(len(npc.SPECS)):
+            inst = scene.make({"model": "mini-characters/character-male-c.glb", "pos": [0, 0, 0], "scale": 2.2})
+            inst.animator = Animator(inst.model, "sprint")
+            self.npc_runners.append(inst)
+        self.station_things += self.npc_runners
 
         scene.ground.pos[:] = (56.0, -0.02, 48.0)     # centre of the tiled town
         self.static = scene_props + self.things       # everything that never moves (culled by distance)
@@ -141,7 +147,7 @@ class Game:
         self.centers = np.array([((lo + hi) / 2)[[0, 2]] for lo, hi in boxes])
 
         self.cam = FollowCamera(yaw=0.0, pitch=0.30, dist=8.0)
-        self.autopilot = None                         # an Autopilot plays by itself (demo video, fps test)
+        self.autopilot = None                         # an Autopilot plays by itself (fps test)
         self.start_s = float(os.environ.get("CG_S", 0.0))   # development: start further along the course
         self.shake_on = True
         self.reset()
@@ -210,8 +216,13 @@ class Game:
         target = SLIDE_PITCH if w.runner.state == Runner.SLIDE else 0.0
         r.pitch += (target - r.pitch) * (1 - math.exp(-18.0 * dt))     # lie back while sliding
         r.animator.update(dt)
-        for npc in self.npcs:
-            npc.animator.update(dt)
+        for n in self.npcs:
+            n.animator.update(dt)
+        for inst, n in zip(self.npc_runners, w.npcs):                  # the crossing runners
+            inst.pos[:] = n.position
+            inst.heading = heading_of(n.direction)
+            inst.animator.speed = 1.0 if n.active else 0.0
+            inst.animator.update(dt)
         if self.blend.visible:
             self.blend.record(self.t, r.animator)
         low = r.pos.copy()
@@ -238,8 +249,9 @@ class Game:
         blink = w.invulnerable > 0 and int(self.t * 12) % 2 == 0       # the runner blinks while invulnerable
         mover = [] if blink else [self.runner]
         cups = [c for i, c in enumerate(self.cups) if i not in w.taken]
-        visible = [self.scene.ground] + mover + self.npcs + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
-        casters = mover + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
+        crossing = [inst for inst, n in zip(self.npc_runners, w.npcs) if not n.done]
+        visible = [self.scene.ground] + mover + self.npcs + crossing + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
+        casters = mover + crossing + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
         self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)
         self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles])
         self.draw_hud(view, proj)
@@ -304,7 +316,7 @@ class Game:
 
 
 def handle_key(game, key):
-    """One key press of the game (also used by the demo script). True if it was a game key."""
+    """One key press of the game. True if it was a game key."""
     if key == pygame.K_SPACE:
         game.start()
     elif key == pygame.K_r:
@@ -325,42 +337,25 @@ def handle_key(game, key):
     return True
 
 
-# the demo video (CG_AUTO=demo): the autopilot fails these obstacles on purpose (indices in course.OBSTACLES)
-DEMO_FAILS = {3, 6, 12, 15, 22, 24}
-# and these keys are pressed at these times (s): animation panel with other cross-fade times, then all obstacle boxes
-DEMO_KEYS = [(2, pygame.K_n), (2, pygame.K_3), (9, pygame.K_1), (15, pygame.K_2), (21, pygame.K_0), (25, pygame.K_n),
-             (44, pygame.K_b), (56, pygame.K_b)]
-
-
 def main():
     setup_window()
     game = Game()
     shot = os.environ.get("CG_SHOT")
     shot_sec = float(os.environ.get("CG_SHOT_SEC", "1.0"))
-    demo_keys = []
+    game.viz.show_all = bool(os.environ.get("CG_BOXES"))       # B key from the start
     if os.environ.get("CG_AUTO"):                 # the autopilot plays (CG_MISTAKE=wall,bar makes it fail those kinds)
-        demo = os.environ["CG_AUTO"] == "demo"
-        game.autopilot = Autopilot(mistakes=[m for m in os.environ.get("CG_MISTAKE", "").split(",") if m],
-                                   fail_at=DEMO_FAILS if demo else ())
-        demo_keys = list(DEMO_KEYS) if demo else []
-    rec = None
-    if os.environ.get("CG_REC"):                  # pipe frames to ffmpeg (30 fps H.264)
-        rec = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                                "-s", f"{W}x{H}", "-r", "30", "-i", "-", "-vf", "vflip",
-                                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "21",
-                                "-movflags", "+faststart", os.environ["CG_REC"]], stdin=subprocess.PIPE)
-        game.sound.log = []                       # record sound events, mixed into the video afterwards
-    fixed_step = bool(shot or rec)
-    if shot or rec or os.environ.get("CG_START"):
+        game.autopilot = Autopilot(mistakes=[m for m in os.environ.get("CG_MISTAKE", "").split(",") if m])
+    fixed_step = bool(shot)
+    if shot or os.environ.get("CG_START"):
         game.start()
     clock = pygame.time.Clock()
-    sim_t, fps_t, frame, end_t = 0.0, 0.0, 0, None
+    sim_t, fps_t = 0.0, 0.0
     print(__doc__)
     running = True
     while running:
         dt = min(clock.tick(60) / 1000.0, 0.05)
         if fixed_step:
-            dt = 1 / 60                           # fixed step: repeatable screenshots and videos
+            dt = 1 / 60                           # fixed step: repeatable screenshots
         sim_t += dt
         game.sound.time = sim_t
         for e in pygame.event.get():
@@ -371,20 +366,11 @@ def main():
                     pass
                 elif e.key == pygame.K_F12:
                     screenshot(f"shot_{time.strftime('%H%M%S')}.png")
-        while demo_keys and sim_t >= demo_keys[0][0]:
-            handle_key(game, demo_keys.pop(0)[1])
         game.update(dt, pygame.key.get_pressed())
         game.draw()
         if shot and sim_t >= shot_sec:
             screenshot(shot)
             running = False
-        if rec:
-            frame += 1
-            if frame % 2 == 0:                    # 60 simulation steps/s -> 30 fps video
-                rec.stdin.write(read_frame())
-            if game.world.status in (World.FINISHED, World.OVER):
-                end_t = end_t if end_t is not None else sim_t
-                running = sim_t < end_t + 3.0
         pygame.display.flip()
         fps_t += dt
         if fps_t > 0.5:
@@ -392,17 +378,6 @@ def main():
             pygame.display.set_caption(f"Obstacle Marathon | {clock.get_fps():.0f} fps")
     if os.environ.get("CG_LOG"):
         game.write_log(os.environ["CG_LOG"])
-    if rec:
-        rec.stdin.close()
-        rec.wait()
-        wav = os.environ["CG_REC"] + ".wav"       # mix the logged sound events and put them into the video
-        game.sound.write_mix(wav, sim_t)
-        tmp = os.environ["CG_REC"] + ".tmp.mp4"
-        os.replace(os.environ["CG_REC"], tmp)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-i", wav, "-c:v", "copy",
-                        "-af", "loudnorm=I=-20:TP=-1.5:LRA=11", "-ar", "44100", "-c:a", "aac", "-b:a", "160k",
-                        "-shortest", "-movflags", "+faststart", os.environ["CG_REC"]], check=True)
-        os.remove(tmp)
     pygame.quit()
 
 

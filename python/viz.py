@@ -67,7 +67,7 @@ class CollisionViz:
         a = self.active
         if not a:
             return None
-        names = {"hurdle": "허들", "bar": "낮은 바", "wall": "벽"}
+        names = {"hurdle": "허들", "bar": "낮은 바", "wall": "벽", "npc": "러너"}
         return f"{names[a['kind']]}  구간 {a['section'] + 1}  margin +{a['margin']:.2f} m"
 
     def label_anchor(self):

@@ -12,6 +12,7 @@ import numpy as np
 
 import collision3d
 import course
+from npc import build_npcs
 from runner import STAND_HEIGHT, Runner
 
 MAX_HP = 20                 # 10 hearts, 2 HP each (like Minecraft)
@@ -24,10 +25,11 @@ class World:
     READY, RUN, FINISHED, OVER = "READY", "RUN", "FINISHED", "OVER"
 
     def __init__(self, start_s=0.0, set_clip=None, obstacles=course.OBSTACLES, margins=course.MARGINS,
-                 stations=course.STATIONS):
+                 stations=course.STATIONS, npcs=None):
         self.runner = Runner(set_clip=set_clip)
         self.obstacles, self.margins = obstacles, margins
         self.stations = stations
+        self.npcs = build_npcs() if npcs is None else npcs      # runners that cross the lane
         self.taken = set()                            # indices of the cups already taken
         self.status = self.READY
         self.t = 0.0                                  # race time (s)
@@ -88,6 +90,8 @@ class World:
             self.runner.hit_side_wall()               # pressed against the lane edge
         self.pos = seg.point(f, self.lat)
         self.dist = max(self.dist, seg.s0 + f)
+        for n in self.npcs:
+            n.update(dt, self.dist)
         self.check_collision()
         self.check_water()
         if self.status == self.RUN and f >= seg.length:
@@ -103,6 +107,7 @@ class World:
 
     def check_collision(self):
         near = [ob for ob in self.obstacles if abs(ob.s - self.dist) < 4.0]
+        near += [n for n in self.npcs if n.solid and abs(n.s - self.dist) < 4.0]
         plo, phi = self.player_box()
         found = collision3d.find_hit(plo, phi, near, self.margins)
         if found:

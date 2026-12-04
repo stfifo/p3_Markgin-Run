@@ -17,7 +17,7 @@ JITTERS = [-0.2, -0.1, 0.0, 0.1, 0.2]
 
 def trial(ob, pilot, lateral=None):
     """Run one obstacle alone, starting 10 m before it. Returns the world."""
-    w = World(start_s=ob.s - 10.0, obstacles=[ob])
+    w = World(start_s=ob.s - 10.0, obstacles=[ob], npcs=[])
     if lateral is not None:                      # start already beside the obstacle
         seg = w.segment
         w.lat = lateral

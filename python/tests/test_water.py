@@ -13,7 +13,7 @@ DT = 1 / 60
 class Water(unittest.TestCase):
     def run_to_station(self, hp, drink=True, i=0):
         st = course.STATIONS[i]
-        w = World(start_s=st.s - 12.0, obstacles=[])
+        w = World(start_s=st.s - 12.0, obstacles=[], npcs=[])
         w.hp = hp
         w.start()
         play(w, Autopilot(drink=drink), 6.0, until=lambda w: w.dist > st.s + 3)
