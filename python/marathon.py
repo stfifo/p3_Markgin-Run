@@ -428,7 +428,7 @@ class Game:
                 h.text(label, p[0], p[1] - 30, 22, (1, 0.3, 0.3, 1), "center")
         if w.status == World.READY:
             h.rect(0, H * 0.28, W, 150, (0, 0, 0, 0.45))
-            h.text("장애물 마라톤", W / 2, H * 0.30, 56, (1, 1, 1, 1), "center")
+            h.text("Margin Run", W / 2, H * 0.30, 56, (1, 1, 1, 1), "center")
             h.text("Space: 시작     ← → : 피하기     ↑ : 점프 (꾹 누르면 높게)     ↓ : 슬라이드 (누르는 동안)", W / 2, H * 0.30 + 84, 24,
                    (1, 1, 1, 1), "center")
         elif w.status == World.OVER:
