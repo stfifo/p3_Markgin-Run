@@ -3,7 +3,7 @@
 마을 도로를 따라 달리며 허들, 낮은 바, 벽을 피하는 3D 장애물 달리기 게임입니다. 충돌 판정과 애니메이션 기법을 구현했고, 게임을 하면서 두 기법이 작동하는 원리를 눈으로 볼 수 있게 만들었습니다.
 기획과 요구사항은 `docs/PLAN.md`, 구현 계획과 진행 기록은 `docs/IMPLEMENTATION.md`에 있습니다. (이 저장소는 Starter Pack을 첫 커밋으로 하여 그 위에 만들었습니다.)
 
-**선택한 트랙: Python + PyOpenGL** (`python/`). `web/`(three.js) 폴더는 Starter Pack 그대로이며 이 작품에서는 쓰지 않습니다.
+**선택한 트랙: Python + PyOpenGL** (`python/`). Starter Pack의 `web/`(three.js) 폴더는 쓰지 않아 지웠습니다.
 
 ## 실행 방법
 
