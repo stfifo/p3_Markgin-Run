@@ -328,8 +328,23 @@ class Game:
                 f.write(json.dumps({"t": round(t, 4), "type": "feedback", "kind": kind}) + "\n")
 
 
+# Keys are matched by their position on the keyboard (scancode), not by the letter they type:
+# with a Korean input method on, pressing B sends the letter "ㅠ" (key 12640) but the same scancode.
+KEY_BY_SCANCODE = {
+    pygame.KSCAN_SPACE: pygame.K_SPACE, pygame.KSCAN_R: pygame.K_r, pygame.KSCAN_B: pygame.K_b,
+    pygame.KSCAN_C: pygame.K_c, pygame.KSCAN_N: pygame.K_n, pygame.KSCAN_M: pygame.K_m,
+    pygame.KSCAN_0: pygame.K_0, pygame.KSCAN_1: pygame.K_1, pygame.KSCAN_2: pygame.K_2,
+    pygame.KSCAN_3: pygame.K_3, pygame.KSCAN_ESCAPE: pygame.K_ESCAPE, pygame.KSCAN_F12: pygame.K_F12,
+}
+
+
+def game_key(key, scancode):
+    """The pygame.K_* of a key press: from its position on the keyboard, else from its letter."""
+    return KEY_BY_SCANCODE.get(scancode, key)
+
+
 def handle_key(game, key):
-    """One key press of the game. True if it was a game key."""
+    """One key press of the game (use game_key() to get `key`). True if it was a game key."""
     if key == pygame.K_SPACE:
         game.start()
     elif key == pygame.K_r:
@@ -379,15 +394,16 @@ def main():
         sim_t += dt
         game.sound.time = sim_t
         for e in pygame.event.get():
-            if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
+            if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and game_key(e.key, e.scancode) == pygame.K_ESCAPE):
                 running = False
             elif e.type == pygame.KEYDOWN:
                 if keylog:                            # CG_KEYLOG=1: what does the keyboard send? (input method check)
                     print(f"KEYDOWN key={e.key} name={pygame.key.name(e.key)!r} unicode={e.unicode!r} scancode={e.scancode}"
-                          f"  -> {'game key' if e.key in GAME_KEYS else 'not a game key'}")
-                if handle_key(game, e.key):
+                          f"  -> {'game key' if game_key(e.key, e.scancode) in GAME_KEYS else 'not a game key'}")
+                key = game_key(e.key, e.scancode)
+                if handle_key(game, key):
                     pass
-                elif e.key == pygame.K_F12:
+                elif key == pygame.K_F12:
                     screenshot(f"shot_{time.strftime('%H%M%S')}.png")
         game.update(dt, pygame.key.get_pressed())
         game.draw()
