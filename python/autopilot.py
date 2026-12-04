@@ -1,0 +1,63 @@
+"""An input generator that plays the course: used by the tests, the fps measurement
+and the demo video (CG_AUTO=1). It looks at the next obstacle and presses the keys
+a player would: jump for a hurdle, slide under a bar, step aside for a wall.
+
+`jitter` shifts the timing by that many metres so the tests can check that the
+obstacles are passable with a little human error. `mistakes` is a set of obstacle
+kinds for which it does the wrong thing on purpose (a demo of the collisions)."""
+import numpy as np
+
+import course
+
+JUMP_LEAD = 0.464       # s: jump this long before the obstacle (the clear window of a full jump is centred there)
+SLIDE_LEAD = 0.30       # s: slide starts this long before the obstacle (a slide lasts 0.6 s)
+STEER_DISTANCE = 14.0   # m: start moving aside this early for a wall
+SIDE_TARGET = 1.6       # m from the lane centre
+SLIDE_BRAKE = 10.0      # m/s^2 used to predict where the sideways glide stops
+
+
+def wall_side(ob):
+    """+1 if the wall is on the runner's right, -1 on the left."""
+    seg = course.SEGMENTS[ob.seg]
+    return 1.0 if float(np.dot(ob.center - seg.start, seg.right)) > 0 else -1.0
+
+
+class Autopilot:
+    def __init__(self, jitter=0.0, mistakes=()):
+        self.jitter = jitter
+        self.mistakes = set(mistakes)
+
+    def next_obstacle(self, world):
+        for ob in world.obstacles:
+            if ob.s - world.dist > -3.0:
+                return ob
+        return None
+
+    def keys(self, world):
+        keys = dict(left=False, right=False, jump=False, down=False)
+        ob = self.next_obstacle(world)
+        if ob is None or ob.kind in self.mistakes:
+            return keys
+        r = world.runner
+        v = max(r.forward_speed, 0.1)
+        d = ob.s - world.dist + self.jitter
+        if ob.kind == "hurdle":
+            keys["jump"] = -3.0 < d <= v * JUMP_LEAD
+        elif ob.kind == "bar":
+            keys["down"] = -2.0 < d <= v * SLIDE_LEAD
+        elif ob.kind == "wall" and d < STEER_DISTANCE:
+            target = -wall_side(ob) * SIDE_TARGET
+            stop = world.lat + r.lat_v * abs(r.lat_v) / (2 * SLIDE_BRAKE)   # where it would stop if released now
+            if stop < target - 0.1:
+                keys["right"] = True
+            elif stop > target + 0.1:
+                keys["left"] = True
+        return keys
+
+
+def play(world, pilot, seconds, dt=1 / 60, until=None):
+    """Step the world with the pilot's keys; stops early when until(world) is true."""
+    for _ in range(int(seconds / dt)):
+        if world.status != world.RUN or (until and until(world)):
+            break
+        world.update(dt, **pilot.keys(world))
