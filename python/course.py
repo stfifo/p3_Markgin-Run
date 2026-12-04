@@ -1,20 +1,21 @@
-"""The marathon course: a route along the roads of the Starter Pack town.
+"""The marathon course: a winding route along the roads of the tiled town (town.json).
 
-    start (-54, 16) --east--> (24, 16) --north--> (24, -16) --west--> (-24, -16) --south--> (-24, 44)
+    start (-54, 16) -> (24, 16) -> (24, -16) -> (88, -16) -> (88, 80) -> (24, 80)
+                    -> (24, 112) -> (136, 112) -> (136, 48)
 
-It circles the central plaza once (the ring of roads x = +-24, z = +-16) and then runs
-on south along the west road. The route is 218 m long.
-
-The route is a list of straight segments that turn by 90 degrees, so every
-obstacle box stays axis-aligned in world space. That keeps collision simple:
-the runner is an axis-aligned box too, whatever direction it runs.
+The town is the Starter Pack town tiled 2 x 2 (tools/make_town.py), so its roads form a
+grid. The route turns left and right eight times, like a maze, and never crosses itself.
+Every segment is axis-aligned and turns by 90 degrees, so every obstacle box stays
+axis-aligned in world space. That keeps collision simple: the runner is an axis-aligned
+box too, whatever direction it runs.
 
 Pure data and numbers (no OpenGL), so tests and the game share it.
 Each section has its own collision margin (the difficulty knob, see docs/PLAN.md).
 """
 import numpy as np
 
-WAYPOINTS = ((-54.0, 16.0), (24.0, 16.0), (24.0, -16.0), (-24.0, -16.0), (-24.0, 44.0))   # (x, z)
+WAYPOINTS = ((-54.0, 16.0), (24.0, 16.0), (24.0, -16.0), (88.0, -16.0), (88.0, 80.0),
+             (24.0, 80.0), (24.0, 112.0), (136.0, 112.0), (136.0, 48.0))                  # (x, z)
 LANE_HALF = 3.0                     # obstacles span the lane z' in [-3, 3] (lateral offset)
 RUNNER_HALF_WIDTH = 0.35            # half width of the runner's collision box
 LATERAL_LIMIT = LANE_HALF - 0.35    # the runner's centre stays this close to the lane centre

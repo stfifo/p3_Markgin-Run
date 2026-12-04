@@ -5,7 +5,7 @@ Run:  uv run marathon.py
 Controls
   Left / Right   move sideways          Space   start
   Esc            quit                   F12     screenshot
-The runner moves forward by itself along the U-shaped course (see course.py).
+The runner moves forward by itself along the winding course (see course.py).
 """
 import math
 import os
@@ -23,7 +23,11 @@ from camera import FollowCamera
 from main import H, W, screenshot, setup_window
 from physics import make_collider
 from renderer import Renderer
-from scene import Instance, Scene, srgb_hex_to_linear
+from scene import ROOT, Instance, Scene, srgb_hex_to_linear
+
+
+CULL = 100.0            # metres: farther objects are not drawn (the town has 860 props)
+SHADOW_CULL = 36.0      # metres: only objects this close cast shadows (the shadow map is 48 m wide)
 
 
 def box_instance(lo, hi, hex_color, name="box"):
@@ -50,7 +54,7 @@ def blocks_lane(prop):
 
 class Game:
     def __init__(self):
-        self.scene = scene = Scene()                 # the Starter Pack town (scene.json)
+        self.scene = scene = Scene(os.path.join(ROOT, "town.json"))   # Starter Pack town tiled 2 x 2
         self.renderer = Renderer(W, H)
         self.renderer.set_environment(scene.sun)
 
@@ -85,9 +89,12 @@ class Game:
             lo, hi = course.oriented_box(course.SEGMENTS[seg_i], fwd, 0.0, 0.5, course.LANE_HALF, 0.0, 0.03)
             self.things.append(box_instance(lo, hi, color, "line"))
 
-        self.everything = [scene.ground] + scene_props + [self.runner] + self.things
-        for inst in self.everything:
+        scene.ground.pos[:] = (56.0, -0.02, 48.0)     # centre of the tiled town
+        self.static = scene_props + self.things       # everything that never moves (culled by distance)
+        for inst in [scene.ground, self.runner] + self.static:
             self.renderer.upload(inst.model)
+        boxes = [inst.aabb() for inst in self.static]
+        self.centers = np.array([((lo + hi) / 2)[[0, 2]] for lo, hi in boxes])
 
         self.cam = FollowCamera(yaw=self._camera_yaw(), pitch=0.30, dist=8.0)
         self.cam.target = self.runner.pos + (0, 1.2, 0)
@@ -129,7 +136,10 @@ class Game:
 
     def draw(self):
         view, proj = self.cam.view(), self.cam.proj(W / H)
-        self.renderer.render(self.everything, view, proj, self.cam.eye, self.runner.pos)
+        d = np.linalg.norm(self.centers - self.runner.pos[[0, 2]], axis=1)
+        visible = [self.scene.ground, self.runner] + [inst for inst, x in zip(self.static, d) if x < CULL]
+        casters = [self.runner] + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
+        self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)
 
 
 def main():
