@@ -6,7 +6,7 @@ to the character with a callback:  set_clip(name, fade, loop, speed).
 Controls (held keys are passed to update() every frame)
   left / right   sideways: speeds up while held, slows down after release
   jump  (Up)     tap = small hop, hold = high jump; keeps the forward speed in the air
-  down  (Down)   slide for a short time (low enough to pass under a bar)
+  down  (Down)   slide as long as the key is held (low enough to pass under a bar)
 
 Forward motion is automatic. update() returns how far the runner moves forward
 and sideways in this step; the game turns that into a world position along
@@ -29,7 +29,7 @@ GRAVITY = 14.0              # m/s^2
 JUMP_CUT = 2.5              # upward speed is cut to this when the key is released early
 
 # slide and body
-SLIDE_TIME = 0.6            # s
+SLIDE_MIN_TIME = 0.15       # s: even a tap slides this long (the slide lasts as long as Down is held)
 STAND_HEIGHT = 1.6          # m (model height 0.72 * scale 2.2)
 SLIDE_HEIGHT = 0.7
 
@@ -136,7 +136,7 @@ class Runner:
             self._fly(dt, jump)
         elif self.state == self.SLIDE:
             self.slide_t += dt
-            if self.slide_t >= SLIDE_TIME:
+            if not down and self.slide_t >= SLIDE_MIN_TIME:
                 self.state = self.RUN
                 self.set_clip("sprint", 0.2, True, 1.0)
         return self.forward_speed * dt, self.lat_v * dt

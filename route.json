@@ -1,0 +1,4 @@
+{
+  "_comment": "Marathon route, set in advance. Points (x, z) in metres on the roads of town.json; the runner goes from each point to the next. Every piece must be axis-aligned (same x or same z) so each turn is 90 degrees. Obstacle positions follow from the route (python/course.py).",
+  "waypoints": [[-54, 16], [24, 16], [24, -16], [88, -16], [88, 80], [24, 80], [24, 112], [136, 112], [136, 48]]
+}

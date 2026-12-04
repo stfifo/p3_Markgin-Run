@@ -11,7 +11,8 @@ import course
 from world import MAX_HP
 
 JUMP_LEAD = 0.464       # s: jump this long before the obstacle (the clear window of a full jump is centred there)
-SLIDE_LEAD = 0.30       # s: slide starts this long before the obstacle (a slide lasts 0.6 s)
+SLIDE_LEAD = 0.30       # s: slide starts this long before the obstacle
+SLIDE_TAIL = 1.2        # m: and is held until this far behind it
 STEER_DISTANCE = 14.0   # m: start moving aside this early for a wall
 SIDE_TARGET = 1.6       # m from the lane centre
 NPC_DISTANCE = 12.0      # m: look this far ahead for an NPC runner
@@ -56,7 +57,7 @@ class Autopilot:
         if ob.kind == "hurdle":
             keys["jump"] = -3.0 < d <= v * JUMP_LEAD
         elif ob.kind == "bar":
-            keys["down"] = -2.0 < d <= v * SLIDE_LEAD
+            keys["down"] = -SLIDE_TAIL < d <= v * SLIDE_LEAD      # held until the bar is behind
         elif ob.kind == "wall" and d < STEER_DISTANCE and not (npc and npc.s < ob.s):
             self._steer(world, -wall_side(ob) * SIDE_TARGET, keys)
         return keys

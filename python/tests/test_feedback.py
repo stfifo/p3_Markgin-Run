@@ -3,6 +3,7 @@ import unittest
 
 import numpy as np
 
+import collision3d
 import course
 from autopilot import Autopilot, play, wall_side
 from feedback import Feedback
@@ -80,12 +81,16 @@ class Visualisation(unittest.TestCase):
                 self.assertEqual(w.hits, 1, (kind, section))
                 e = [e for e in w.events if e["type"] == "hit"][0]
                 a = viz.active
-                self.assertTrue(np.array_equal(a["actual"][0], ob.lo) and np.array_equal(a["actual"][1], ob.hi))
-                self.assertTrue(np.array_equal(a["actual"][0], e["obstacle"][0]))     # error 0
+                self.assertTrue(np.array_equal(a["actual"][0], e["runner"][0]))       # the runner's box: error 0
+                self.assertTrue(np.array_equal(a["actual"][1], e["runner"][1]))
+                self.assertTrue(np.array_equal(e["obstacle"][0], ob.lo))              # the obstacle is left alone
                 self.assertTrue(np.allclose(a["actual"][0] - a["expanded"][0], margin))
                 self.assertTrue(np.allclose(a["expanded"][1] - a["actual"][1], margin))
                 tris = np.array(solid_triangles(*a["actual"]))
-                self.assertTrue(np.allclose(tris.min(axis=0), ob.lo) and np.allclose(tris.max(axis=0), ob.hi))
+                self.assertTrue(np.allclose(tris.min(axis=0), e["runner"][0]) and np.allclose(tris.max(axis=0), e["runner"][1]))
+                # the dashed runner box grown by the margin tests the same as the obstacle grown by the margin
+                self.assertTrue(collision3d.overlaps(*a["expanded"], ob.lo, ob.hi))
+                self.assertTrue(collision3d.overlaps(e["runner"][0], e["runner"][1], *e["expanded"]))
 
     def test_shown_for_two_seconds(self):
         w, viz, fb, snd, ob = crash("hurdle", 0)
@@ -116,6 +121,8 @@ class Visualisation(unittest.TestCase):
         viz.show_all = True
         viz.draw(r, None, None, boxes)
         self.assertEqual(r.calls, [("boxes", len(boxes))])
+        viz.draw(r, None, None, boxes, (np.zeros(3), np.ones(3)))        # plus the runner's own box
+        self.assertEqual(r.calls[-1], ("boxes", len(boxes) + 1))
 
 
 class FeedbackOnHit(unittest.TestCase):

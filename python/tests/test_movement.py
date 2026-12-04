@@ -149,14 +149,15 @@ class AirControl(unittest.TestCase):
 
 
 class Slide(unittest.TestCase):
-    def test_slide_lowers_the_body_for_a_short_time(self):
+    def test_slide_stays_while_down_is_held(self):
         r = started()
         r.update(DT, down=True)
         self.assertEqual(r.state, Runner.SLIDE)
         self.assertEqual(r.height, rn.SLIDE_HEIGHT)
-        run(r, rn.SLIDE_TIME / 2, down=True)
+        run(r, 3.0, down=True)                                # held for 3 s: still sliding
         self.assertEqual(r.state, Runner.SLIDE)
-        run(r, rn.SLIDE_TIME, down=False)
+        self.assertEqual(r.height, rn.SLIDE_HEIGHT)
+        run(r, rn.SLIDE_MIN_TIME + 0.05, down=False)          # let go: up again
         self.assertEqual(r.state, Runner.RUN)
         self.assertEqual(r.height, rn.STAND_HEIGHT)
 

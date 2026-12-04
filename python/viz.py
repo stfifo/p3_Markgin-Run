@@ -1,10 +1,13 @@
 """Learning visualisation of a collision (R5).
 
-While the runner runs freely nothing is drawn. When a collision happens, for 2 seconds
-  - the obstacle box that was tested is drawn SOLID in red (exactly its lo/hi),
+While the runner runs freely nothing is drawn. When a collision happens, for 2 seconds the
+box is drawn on the RUNNER (the obstacle stays as it is):
+  - the runner's box that was tested is drawn SOLID in red (exactly its lo/hi),
   - the same box grown by the section margin is drawn DASHED in red,
   - a label says the obstacle kind, the section and the margin.
-So the player sees that the check uses a bigger box than the obstacle on screen.
+Growing the obstacle by the margin or growing the runner by the margin gives the same
+overlap test (overlap(runner, obstacle + m) == overlap(runner + m, obstacle)), so the
+dashed box is the margin made visible on the runner.
 `shapes()` returns plain vertex lists, so tests can check the boxes without OpenGL.
 """
 import numpy as np
@@ -54,7 +57,8 @@ class CollisionViz:
 
     def on_hit(self, event):
         self.active = {"left": SHOW_TIME, "shown": 0.0, "kind": event["kind"], "section": event["section"],
-                       "margin": event["margin"], "actual": event["obstacle"], "expanded": event["expanded"]}
+                       "margin": event["margin"], "actual": event["runner"],
+                       "expanded": (event["runner"][0] - event["margin"], event["runner"][1] + event["margin"])}
 
     def update(self, dt):
         if self.active:
@@ -81,13 +85,15 @@ class CollisionViz:
             return None
         return solid_triangles(*a["actual"], grow=SOLID_GROW), dashed_lines(*a["expanded"])
 
-    def draw(self, renderer, view, proj, obstacle_boxes=()):
+    def draw(self, renderer, view, proj, obstacle_boxes=(), player_box=None):
         shapes = self.shapes()
         if shapes:
             solid, dashed = shapes
             renderer.draw_shapes(solid, GL_TRIANGLES, view, proj, RED, depth=True, alpha=SOLID_ALPHA)
             renderer.draw_shapes(dashed, GL_LINES, view, proj, RED, depth=False)
             self.draw_calls += 2
-        if self.show_all and obstacle_boxes:
-            renderer.draw_boxes(list(obstacle_boxes), view, proj, color=(0.2, 0.9, 1.0))
-            self.draw_calls += 1
+        if self.show_all:                                   # B key: the runner's box and all obstacle boxes
+            boxes = list(obstacle_boxes) + ([player_box] if player_box else [])
+            if boxes:
+                renderer.draw_boxes(boxes, view, proj, color=(0.2, 0.9, 1.0))
+                self.draw_calls += 1

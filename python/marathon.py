@@ -122,6 +122,14 @@ class Game:
             lo, hi = course.oriented_box(course.SEGMENTS[seg_i], fwd, 0.0, 0.5, course.LANE_HALF, 0.0, 0.03)
             self.things.append(box_instance(lo, hi, color, "line"))
 
+        # the route is drawn on the road in advance: a dashed guide line in the colour of each section
+        guide = ("#2e86c1", "#d4ac0d", "#c0392b")
+        for seg in course.SEGMENTS:
+            f = 2.0
+            while f < seg.length - 1.0:
+                lo, hi = course.oriented_box(seg, f, 0.0, 2.0, 0.22, 0.012, 0.035)
+                self.things.append(box_instance(lo, hi, guide[course.section_of(seg.s0 + f)], "guide"))
+                f += 4.0
         # water stations: a worker beside the lane holds out a cup (the cup disappears when taken)
         self.cups, self.npcs = [], []
         for st in course.STATIONS:
@@ -253,7 +261,7 @@ class Game:
         visible = [self.scene.ground] + mover + self.npcs + crossing + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
         casters = mover + crossing + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
         self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)
-        self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles])
+        self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles], w.player_box())
         self.draw_hud(view, proj)
 
     def draw_hud(self, view, proj):
@@ -262,6 +270,12 @@ class Game:
         h.hearts(w.hp, MAX_HP, 24, 20)
         sec = w.section
         h.text(f"구간 {sec + 1} / 3   충돌 margin {w.margin:.2f} m", W / 2, 18, 24, (1, 1, 1, 1), "center")
+        seg = w.segment
+        left = seg.length - float(np.dot(w.pos - seg.start, seg.dir))
+        turn = course.turn_at(w.k)
+        corner = "결승까지 %.0f m" % (course.LENGTH - w.dist) if turn is None else \
+            "다음 코너 %s %s  %.0f m" % ("→" if turn > 0 else "←", "오른쪽" if turn > 0 else "왼쪽", max(0.0, left))
+        h.text(corner, W / 2, 66, 20, (1, 0.95, 0.6, 1), "center")
         bar_w, bx, by = 360, W / 2 - 180, 52
         h.rect(bx, by, bar_w, 8, (0, 0, 0, 0.45))
         h.rect(bx, by, bar_w * min(1.0, w.dist / course.LENGTH), 8, (0.95, 0.77, 0.25, 1))
@@ -281,7 +295,7 @@ class Game:
         if w.status == World.READY:
             h.rect(0, H * 0.28, W, 190, (0, 0, 0, 0.45))
             h.text("장애물 마라톤", W / 2, H * 0.30, 56, (1, 1, 1, 1), "center")
-            h.text("Space: 시작     ← → : 피하기     ↑ : 점프 (꾹 누르면 높게)     ↓ : 슬라이드", W / 2, H * 0.30 + 84, 24,
+            h.text("Space: 시작     ← → : 피하기     ↑ : 점프 (꾹 누르면 높게)     ↓ : 슬라이드 (누르는 동안)", W / 2, H * 0.30 + 84, 24,
                    (1, 1, 1, 1), "center")
             h.text("허들은 점프, 낮은 바는 슬라이드, 벽은 옆으로 피하세요", W / 2, H * 0.30 + 122, 22, (1, 0.9, 0.6, 1), "center")
         elif w.status == World.OVER:

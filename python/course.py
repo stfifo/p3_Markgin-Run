@@ -1,7 +1,7 @@
 """The marathon course: a winding route along the roads of the tiled town (town.json).
 
     start (-54, 16) -> (24, 16) -> (24, -16) -> (88, -16) -> (88, 80) -> (24, 80)
-                    -> (24, 112) -> (136, 112) -> (136, 48)
+                    -> (24, 112) -> (136, 112) -> (136, 48)       (set in route.json)
 
 The town is the Starter Pack town tiled 2 x 2 (tools/make_town.py), so its roads form a
 grid. The route turns left and right eight times, like a maze, and never crosses itself.
@@ -12,10 +12,24 @@ box too, whatever direction it runs.
 Pure data and numbers (no OpenGL), so tests and the game share it.
 Each section has its own collision margin (the difficulty knob, see docs/PLAN.md).
 """
+import json
+import os
+
 import numpy as np
 
-WAYPOINTS = ((-54.0, 16.0), (24.0, 16.0), (24.0, -16.0), (88.0, -16.0), (88.0, 80.0),
-             (24.0, 80.0), (24.0, 112.0), (136.0, 112.0), (136.0, 48.0))                  # (x, z)
+
+
+def load_route(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "route.json")):
+    """The route is set in advance in route.json: points (x, z) joined by axis-aligned pieces."""
+    with open(path, encoding="utf-8") as f:
+        points = tuple((float(x), float(z)) for x, z in json.load(f)["waypoints"])
+    for a, b in zip(points[:-1], points[1:]):
+        if a[0] != b[0] and a[1] != b[1]:
+            raise ValueError(f"route piece {a} -> {b} is not axis-aligned")
+    return points
+
+
+WAYPOINTS = load_route()                                          # (x, z) of the turning points
 LANE_HALF = 3.0                     # obstacles span the lane z' in [-3, 3] (lateral offset)
 RUNNER_HALF_WIDTH = 0.35            # half width of the runner's collision box
 LATERAL_LIMIT = LANE_HALF - 0.35    # the runner's centre stays this close to the lane centre
@@ -51,6 +65,13 @@ SEGMENTS = _build_segments()
 LENGTH = SEGMENTS[-1].s0 + SEGMENTS[-1].length
 SECTION_LENGTH = LENGTH / 3
 CORNERS = [seg.s0 for seg in SEGMENTS[1:]]          # distances where the route turns
+
+
+def turn_at(k):
+    """+1 if the route turns right at the end of segment k, -1 if left (None after the last one)."""
+    if k >= len(SEGMENTS) - 1:
+        return None
+    return 1 if float(np.dot(SEGMENTS[k + 1].dir, SEGMENTS[k].right)) > 0 else -1
 
 
 def locate(s):
