@@ -1,0 +1,27 @@
+explan/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+python/.venv/
+.pytest_cache/
+.ruff_cache/
+
+# 실행 중 생성되는 파일 (스크린샷, 녹화)
+shot_*.png
+*.mp4.wav
+*.tmp.mp4
+python/demo.mp4
+
+# OS / 에디터
+.DS_Store
+.idea/
+.vscode/
+
+# 환경 변수, 비밀값
+.env
+.env.*
+
+# Claude Code 로컬 설정
+.claude/settings.local.json
