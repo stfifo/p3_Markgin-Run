@@ -72,12 +72,12 @@ class RightAndWrongActions(unittest.TestCase):
 
 
 class SectionMargin(unittest.TestCase):
-    def test_margins_are_0_015_030(self):
+    def test_margins_are_010_020_040(self):
         by_section = {}
         for ob in course.OBSTACLES:
             by_section.setdefault(ob.section, ob)
         self.assertEqual([course.margin_at(s) for s in (0, course.SECTION_LENGTH + 1, course.LENGTH - 1)],
-                         [0.00, 0.15, 0.30])
+                         [0.10, 0.20, 0.40])
 
     def test_same_position_passes_in_section_1_and_collides_in_section_3(self):
         hurdles = of_kind("hurdle")

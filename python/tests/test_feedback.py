@@ -72,7 +72,7 @@ class Visualisation(unittest.TestCase):
         self.assertEqual(viz.draw_calls, 0)
 
     def test_shown_boxes_are_the_tested_boxes_and_the_margin_grows(self):
-        for section, margin in ((0, 0.0), (1, 0.15), (2, 0.30)):
+        for section, margin in ((0, 0.10), (1, 0.20), (2, 0.40)):
             for kind in ("hurdle", "bar", "wall"):
                 if not [o for o in course.OBSTACLES if o.kind == kind and o.section == section]:
                     continue
@@ -121,7 +121,7 @@ class Visualisation(unittest.TestCase):
         self.assertTrue(np.allclose(tris.min(axis=0), box[0], atol=0.01) and np.allclose(tris.max(axis=0), box[1], atol=0.01))
         self.assertFalse(np.allclose(np.array(at_hit[0]).min(axis=0), tris.min(axis=0), atol=0.5))   # not left behind
         lo, hi = viz.grown(box)[1]
-        self.assertTrue(np.allclose(box[0] - lo, 0.15) and np.allclose(hi - box[1], 0.15))
+        self.assertTrue(np.allclose(box[0] - lo, 0.20) and np.allclose(hi - box[1], 0.20))
 
     def test_dashes_follow_the_box_edges(self):
         lo, hi = np.zeros(3), np.array([1.0, 2.0, 3.0])

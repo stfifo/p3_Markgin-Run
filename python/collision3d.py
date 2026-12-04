@@ -3,7 +3,7 @@
 The runner is a box 0.7 m wide and as tall as the current pose (1.6 m standing,
 0.7 m sliding), lifted by the jump height. An obstacle box is made larger by
 `margin` on every side (x, y and z) before the overlap test. The margin is the
-difficulty knob: 0.00 / 0.15 / 0.30 m in the three sections of the course.
+difficulty knob: 0.10 / 0.20 / 0.40 m in the three sections of the course.
 The same expanded box is what the collision visualisation draws (viz.py).
 
 Overlap is strict: boxes that only touch do not collide.

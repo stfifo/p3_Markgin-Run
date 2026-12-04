@@ -33,7 +33,7 @@ WAYPOINTS = load_route()                                          # (x, z) of th
 LANE_HALF = 3.0                     # obstacles span the lane z' in [-3, 3] (lateral offset)
 RUNNER_HALF_WIDTH = 0.35            # half width of the runner's collision box
 LATERAL_LIMIT = LANE_HALF - 0.35    # the runner's centre stays this close to the lane centre
-MARGINS = (0.00, 0.15, 0.30)        # metres added to every side of an obstacle box, per section
+MARGINS = (0.10, 0.20, 0.40)        # metres added to every side of an obstacle box, per section
 RUN_SPEED = 5.0                     # m/s, automatic forward speed
 
 
