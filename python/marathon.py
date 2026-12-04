@@ -3,8 +3,10 @@
 Run:  uv run marathon.py
 
 Controls
-  Left / Right   move sideways          Space   start
-  Esc            quit                   F12     screenshot
+  Left / Right   move sideways (hold to speed up, let go to slow down)
+  Up             jump (tap = small hop, hold = high jump; also steerable in the air)
+  Down           slide
+  Space          start        Esc   quit        F12   screenshot
 The runner moves forward by itself along the winding course (see course.py).
 """
 import math
@@ -19,15 +21,37 @@ import pygame
 import course
 from actors import heading_of, turn_toward
 from boxmodel import BoxModel
-from camera import FollowCamera
+from camera import FollowCamera, rotate_y, scale, translate
 from main import H, W, screenshot, setup_window
 from physics import make_collider
 from renderer import Renderer
+from runner import Runner
 from scene import ROOT, Instance, Scene, srgb_hex_to_linear
 
 
 CULL = 100.0            # metres: farther objects are not drawn (the town has 860 props)
 SHADOW_CULL = 36.0      # metres: only objects this close cast shadows (the shadow map is 48 m wide)
+
+
+SLIDE_PITCH = math.radians(-80)    # lying back, feet first: the crouch clip alone barely lowers the body
+
+
+def rotate_x(rad):
+    c, s = math.cos(rad), math.sin(rad)
+    return np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]], float)
+
+
+class TiltedInstance(Instance):
+    """An Instance that can also lean forward or backward (pitch), used for the slide."""
+    pitch = 0.0
+
+    def matrix(self):
+        key = (*self.pos, self.heading, self.scale, self.pitch)
+        if key != getattr(self, "_key", None):
+            self._key = key
+            self._matrix = (translate(*self.pos) @ rotate_y(self.heading)
+                            @ rotate_x(self.pitch) @ scale(self.scale))
+        return self._matrix
 
 
 def box_instance(lo, hi, hex_color, name="box"):
@@ -59,7 +83,8 @@ class Game:
         self.renderer.set_environment(scene.sun)
 
         self.runner = scene.make(scene.data["player"])
-        self.runner.animator.play("sprint")
+        self.runner.__class__ = TiltedInstance
+        self.logic = Runner(set_clip=self._set_clip)    # movement rules, no OpenGL (runner.py)
         self.k = 0                                    # index of the segment the runner is on
         self.dist = 0.0                               # distance run along the route (m)
         start = float(os.environ.get("CG_S", 0.0))    # development: start further along the course
@@ -102,6 +127,17 @@ class Game:
         self.finished = False
         self.t = 0.0                                  # race time (simulation seconds)
 
+    def _set_clip(self, name, fade=0.2, loop=True, speed=1.0):
+        """Called by the movement logic: play an animation clip on the character."""
+        anim = self.runner.animator
+        anim.speed = speed
+        anim.play(name, fade=fade, loop=loop)
+
+    def start(self):
+        if not self.running and not self.finished:
+            self.running = True
+            self.logic.start()
+
     @staticmethod
     def _camera_yaw_of(direction):
         return math.atan2(-direction[0], -direction[2])      # camera looks along `direction`
@@ -111,28 +147,37 @@ class Game:
 
     # -- frame -------------------------------------------------------------
     def update(self, dt, keys):
-        r = self.runner
+        r, logic = self.runner, self.logic
         seg = course.SEGMENTS[self.k]
         if self.running:
             self.t += dt
-            side = keys[pygame.K_RIGHT] - keys[pygame.K_LEFT]          # to the runner's right
-            r.pos += seg.dir * course.RUN_SPEED * dt + seg.right * (side * 4.0 * dt)
+            forward, sideways = logic.update(dt, left=keys[pygame.K_LEFT], right=keys[pygame.K_RIGHT],
+                                             jump=keys[pygame.K_UP], down=keys[pygame.K_DOWN])
+            r.pos += seg.dir * forward + seg.right * sideways
             f = float(np.dot(r.pos - seg.start, seg.dir))
             lat = float(np.dot(r.pos - seg.start, seg.right))
-            lat = max(-course.LATERAL_LIMIT, min(course.LATERAL_LIMIT, lat))
-            r.pos[:] = seg.point(f, lat)
+            clamped = max(-course.LATERAL_LIMIT, min(course.LATERAL_LIMIT, lat))
+            if clamped != lat:
+                logic.hit_side_wall()                                  # pressed against the lane edge
+            r.pos[:] = seg.point(f, clamped)
+            r.pos[1] = logic.y                                         # height above the road
             self.dist = max(self.dist, seg.s0 + f)
             if f >= seg.length:
                 if self.k < len(course.SEGMENTS) - 1:
                     self.k += 1                                        # round the corner
                 else:
                     self.running, self.finished = False, True
+                    logic.finish()
         seg = course.SEGMENTS[self.k]
         r.heading = turn_toward(r.heading, heading_of(seg.dir), 10.0, dt)
         diff = (self._camera_yaw() - self.cam.yaw + math.pi) % (2 * math.pi) - math.pi
         self.cam.yaw += diff * (1 - math.exp(-4.0 * dt))               # the camera turns with the route
+        target = SLIDE_PITCH if logic.state == Runner.SLIDE else 0.0
+        r.pitch += (target - r.pitch) * (1 - math.exp(-18.0 * dt))     # lie back while sliding
         r.animator.update(dt)
-        self.cam.follow(r.pos, dt, height=1.2)
+        low = r.pos.copy()
+        low[1] *= 0.4                                                  # the camera follows jumps only a little
+        self.cam.follow(low, dt, height=1.2)
 
     def draw(self):
         view, proj = self.cam.view(), self.cam.proj(W / H)
@@ -148,7 +193,7 @@ def main():
     shot = os.environ.get("CG_SHOT")
     shot_sec = float(os.environ.get("CG_SHOT_SEC", "1.0"))
     if shot or os.environ.get("CG_START"):
-        game.running = True
+        game.start()
     clock = pygame.time.Clock()
     sim_t, fps_t = 0.0, 0.0
     print(__doc__)
@@ -163,7 +208,7 @@ def main():
                 running = False
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_SPACE:
-                    game.running = True
+                    game.start()
                 elif e.key == pygame.K_F12:
                     screenshot(f"shot_{time.strftime('%H%M%S')}.png")
         game.update(dt, pygame.key.get_pressed())
