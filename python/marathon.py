@@ -236,7 +236,7 @@ class Game:
         self.sound.play("reward")
 
     def on_heal(self, e):
-        self.feedback.message, self.feedback.message_t = f"물을 받았다!  HP +{e['hp'] - e['hp_before']}", 1.2
+        self.feedback.message, self.feedback.message_t = "체력 회복!", 1.2
         self.sound.play("select")
 
     def start(self):
@@ -418,11 +418,10 @@ class Game:
             if p:
                 h.text(label, p[0], p[1] - 30, 22, (1, 0.3, 0.3, 1), "center")
         if w.status == World.READY:
-            h.rect(0, H * 0.28, W, 190, (0, 0, 0, 0.45))
+            h.rect(0, H * 0.28, W, 150, (0, 0, 0, 0.45))
             h.text("장애물 마라톤", W / 2, H * 0.30, 56, (1, 1, 1, 1), "center")
             h.text("Space: 시작     ← → : 피하기     ↑ : 점프 (꾹 누르면 높게)     ↓ : 슬라이드 (누르는 동안)", W / 2, H * 0.30 + 84, 24,
                    (1, 1, 1, 1), "center")
-            h.text("허들은 점프, 낮은 바는 슬라이드, 벽은 옆으로 피하세요", W / 2, H * 0.30 + 122, 22, (1, 0.9, 0.6, 1), "center")
         elif w.status == World.OVER:
             h.rect(0, H * 0.33, W, 130, (0, 0, 0, 0.55))
             h.text("게임 오버", W / 2, H * 0.35, 56, (1, 0.4, 0.35, 1), "center")
