@@ -46,6 +46,64 @@ uv run marathon.py       # 게임 실행
 
 ## 파일 구성
 
+전체 폴더 구성입니다. `(스타터)`는 Starter Pack 코드를 그대로 쓰는 파일, `(수정)`은 스타터 코드를 고친 파일이고, 나머지는 이 작품에서 새로 만든 것입니다.
+
+```text
+p3_3d/
+├── README.md              이 문서
+├── ASSETS.md              에셋 전체 목록과 라이선스
+├── CLAUDE.md              AI 코딩 도구용 작업 안내
+├── route.json             마라톤 경로(꺾이는 점의 좌표)
+├── scene.json             스타터 마을 배치 (스타터)
+├── town.json              scene.json을 2x2로 이어 붙인 마을 (tools/make_town.py가 생성)
+├── docs/
+│   ├── PLAN.md            기획서(요구사항 R1~R8, 변경 기록)
+│   └── perf.json          perf.py의 프레임 시간 측정 결과
+├── tools/
+│   ├── make_bgm.py        배경음악, 경적, 보상 차임, 팡파르 합성
+│   └── make_town.py       town.json 생성
+├── python/                ← 모든 명령은 여기서 실행
+│   ├── pyproject.toml, uv.lock
+│   ├── marathon.py        실행 진입점: 장면, 입력, 카메라, HUD
+│   │   ── 게임 규칙 (OpenGL 없음) ──
+│   ├── course.py          코스 경로, 장애물, 구간 margin, 급수대
+│   ├── world.py           경로 위 이동, 충돌, HP, 급수, 보상, 결승
+│   ├── runner.py          러너 상태 기계와 이동 물리
+│   ├── collision3d.py     AABB + margin 충돌 판정
+│   ├── npc.py             가로지르는 NPC 러너, 자동차, 강아지 떼
+│   ├── autopilot.py       코스를 스스로 달리는 입력 생성기
+│   │   ── 표시 ──
+│   ├── renderer.py        렌더러 (수정)
+│   ├── hud.py             2D HUD
+│   ├── viz.py             충돌 박스 시각화
+│   ├── feedback.py        충돌 피드백(문구, 소리, 흔들림)
+│   ├── animhud.py         애니메이션 블렌딩 패널
+│   ├── effects.py         결승, 보상 파티클
+│   ├── trackviz.py        도로 위 경로 표시와 지나온 자취
+│   ├── boxmodel.py        장애물용 색 박스 모델
+│   ├── sound.py           효과음과 배경음악
+│   ├── camera.py          행렬 도우미와 3인칭 따라가기 카메라
+│   ├── perf.py            전 코스 프레임 시간 측정
+│   │   ── Starter Pack ──
+│   ├── main.py, actors.py, physics.py, minimap.py, scene.py, gltf.py   (스타터)
+│   └── tests/             단위 테스트 12개 파일 (R1~R5, R7, R8과 보상, 키, 경로 표시 등)
+└── assets/
+    ├── models/            Kenney CC0 3D 모델(GLB)과 키트별 License.txt
+    │   ├── mini-characters/    플레이어, 작업자, NPC 러너
+    │   ├── cube-pets/          강아지
+    │   ├── car-kit/            자동차
+    │   ├── city-kit-suburban/  주택, 길, 나무
+    │   ├── city-kit-roads/     도로, 가로등, 신호등
+    │   ├── city-kit-commercial/ 상가
+    │   └── nature-kit/         나무, 바위, 꽃
+    └── sounds/
+        ├── *.wav               게임에서 쓰는 효과음, bgm.wav, fanfare.wav, horn.wav, reward.wav
+        ├── sounds.json         역할별 파일과 음량
+        └── library/            쓰지 않는 소리까지 원본 그대로 둔 CC0 효과음 라이브러리
+```
+
+주요 파일의 역할은 아래 표와 같습니다.
+
 | 경로 | 내용 |
 |---|---|
 | `python/marathon.py` | 실행 진입점. 장면, 카메라, HUD, 입력 |
@@ -86,4 +144,34 @@ uv run perf.py                               # 오토파일럿으로 코스 전�
 
 ## 출처와 라이선스
 
-사용한 3D 모델, 소리, 글꼴과 라이선스는 `ASSETS.md`에 있습니다.
+이 작품에 새로 내려받은 에셋은 없습니다. Starter Pack에 들어 있던 에셋 중 아래만 쓰고, 쓰지 않는 모델과 소리는 지웠습니다. 외부 에셋은 모두 **CC0**(Creative Commons Zero, 출처 표기 없이 수정, 공개, 상업적 사용 가능)이고, 그래도 출처를 적습니다. 각 키트의 원본 `License.txt`는 `assets/models/<키트>/`와 `assets/sounds/library/<폴더>/`에 있습니다.
+
+### 3D 모델 (Kenney, https://kenney.nl, CC0)
+
+| 쓴 곳 | 모델 | 키트 |
+|---|---|---|
+| 달리는 플레이어 | `mini-characters/character-female-b.glb` | [Mini Characters 2.0](https://kenney.nl/assets/mini-characters) |
+| 급수대 작업자, NPC 러너 | `character-worker.glb`, `character-male-c.glb` | Mini Characters 2.0 |
+| 강아지 떼 | `cube-pets/animal-dog.glb` | [Cube Pets 2.0](https://kenney.nl/assets/cube-pets) |
+| 가로지르는 자동차 | `car-kit/taxi.glb`, `car-kit/delivery.glb` | [Car Kit 3.1](https://kenney.nl/assets/car-kit) |
+| 마을 배경(주택, 상가, 도로, 가로등, 나무, 주차된 차) | `town.json`이 쓰는 모델 | [City Kit Suburban 2.0](https://kenney.nl/assets/city-kit-suburban), [City Kit Roads 2.2](https://kenney.nl/assets/city-kit-roads), [City Kit Commercial 2.1](https://kenney.nl/assets/city-kit-commercial), [Nature Kit 2.1](https://kenney.nl/assets/nature-kit), Car Kit 3.1 |
+
+마을 배치는 Starter Pack의 `scene.json`을 `tools/make_town.py`로 2 × 2로 이어 붙인 것입니다.
+
+### 효과음
+
+| 소리 | 파일 | 출처 | 라이선스 |
+|---|---|---|---|
+| 발소리, 착지, 충돌, 시작과 선택, 이동 | `step_hard_*`, `step_grass_*`, `bounce_*`, `wall_*`, `select_0`, `move_0` | Kenney [Impact Sounds](https://kenney.nl/assets/impact-sounds), [Interface Sounds](https://kenney.nl/assets/interface-sounds) | CC0 |
+| 강아지 짖는 소리 | `bark_0..1` | OpenGameArt "dog barking mono" by HaelDB, https://opengameart.org/content/dog-barking-mono | CC0 (OGA-BY 3.0과 이중 라이선스 중 CC0를 따름) |
+| 점프 소리 | `throw_0..1` | earshot 0.4.1(https://github.com/Leonxlnx/earshot)의 소리 은행을 코드로 렌더링 | earshot 코드는 MIT. 녹음이 아니라 코드로 만든 소리 |
+| 배경음악, 자동차 경적, 보상 차임, 결승 팡파르 | `bgm.wav`, `horn.wav`, `reward.wav`, `fanfare.wav` | 직접 작곡하고 `tools/make_bgm.py`가 사각파, 삼각파, 노이즈로 합성. 어떤 게임의 곡도 가져오지 않음 | 직접 만든 소리 (CC0로 사용 가능) |
+
+### 코드로 만든 것과 글꼴
+
+- 장애물(허들, 낮은 바, 벽), 급수 컵, 선: 색 박스(`python/boxmodel.py`)
+- 결승 색종이, 불꽃놀이, 보상 파티클, 도로 위 경로 표시: 코드로 그린 도형
+- HUD 하트: 코드에서 만든 7 × 6 픽셀 이미지
+- 글꼴: 실행하는 컴퓨터의 시스템 글꼴(macOS AppleSDGothicNeo 등)을 불러 쓰고, 저장소에 글꼴 파일은 없습니다.
+
+전체 목록과 정리 내용은 `ASSETS.md`에 있습니다.
