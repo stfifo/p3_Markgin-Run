@@ -44,6 +44,7 @@ from scene import ROOT, Instance, Scene, srgb_hex_to_linear
 
 
 CULL = 100.0            # metres: farther objects are not drawn (the town has 860 props)
+NEAR_CROSSER = 70.0      # metres: crossers farther than this are neither moved nor drawn
 SHADOW_CULL = 36.0      # metres: only objects this close cast shadows (the shadow map is 48 m wide)
 
 
@@ -145,12 +146,22 @@ class Game:
             self.npcs.append(worker)
             self.cups.append(box_instance(st.lo, st.hi, "#3fa9f5", "cup"))
         self.station_things = self.npcs + self.cups
-        self.npc_runners = []                           # runners that cross the lane (npc.py)
-        for _ in range(len(npc.SPECS)):
-            inst = scene.make({"model": "mini-characters/character-male-c.glb", "pos": [0, 0, 0], "scale": 2.2})
-            inst.animator = Animator(inst.model, "sprint")
-            self.npc_runners.append(inst)
-        self.station_things += self.npc_runners
+        self.crossers = []                              # what crosses the lane (npc.py): runners, cars, dog packs
+        for c in npc.build_crossers():                  # one list of drawn instances per crosser, same order as World.npcs
+            if c.kind == "car":
+                parts = [scene.make({"model": c.model, "pos": [0, 0, 0]})]
+            elif c.kind == "dogs":
+                parts = []
+                for _ in npc.DogPack.DOGS:
+                    dog = scene.make({"model": "cube-pets/animal-dog.glb", "pos": [0, 0, 0], "scale": 1.1})
+                    dog.animator = Animator(dog.model, "run")
+                    parts.append(dog)
+            else:
+                runner = scene.make({"model": "mini-characters/character-male-c.glb", "pos": [0, 0, 0], "scale": 2.2})
+                runner.animator = Animator(runner.model, "sprint")
+                parts = [runner]
+            self.crossers.append(parts)
+            self.station_things += parts
 
         scene.ground.pos[:] = (56.0, -0.02, 48.0)     # centre of the tiled town
         self.static = scene_props + self.things       # everything that never moves (culled by distance)
@@ -173,6 +184,7 @@ class Game:
         self.world.on_hit.append(self.viz.on_hit)
         self.world.on_heal.append(self.on_heal)
         self.world.on_state.append(self.on_state)
+        self.crossing = [False] * len(self.world.npcs)      # which crossers have already started (for their sound)
         self.fx.clear()
         self.orbit = 0.0
         self.world.runner.on_jump.append(lambda r: self.sound.play("throw", self.runner.pos, 0.6))
@@ -242,11 +254,27 @@ class Game:
         r.animator.update(dt)
         for n in self.npcs:
             n.animator.update(dt)
-        for inst, n in zip(self.npc_runners, w.npcs):                  # the crossing runners
-            inst.pos[:] = n.position
-            inst.heading = heading_of(n.direction)
-            inst.animator.speed = 1.0 if n.active else 0.0
-            inst.animator.update(dt)
+        for i, (parts, n) in enumerate(zip(self.crossers, w.npcs)):    # the crossers: runners, cars, dogs
+            if n.active and not self.crossing[i]:                      # it sets off: a bark or a horn
+                self.crossing[i] = True
+                self.sound.play({"dogs": "bark", "car": "horn"}.get(n.kind, "move"), n.position)
+            if abs(n.s - w.dist) > NEAR_CROSSER:
+                continue
+            heading = heading_of(n.direction)
+            if n.kind == "dogs":
+                seg = n.segment
+                for dog, (fo, ao) in zip(parts, npc.DogPack.DOGS):
+                    dog.pos[:] = seg.point(n.forward + fo, n.lat + ao)
+                    dog.heading = heading
+                    dog.animator.speed = 1.6 if n.active else 0.0
+                    dog.animator.update(dt)
+            else:
+                inst = parts[0]
+                inst.pos[:] = n.position
+                inst.heading = heading
+                if inst.animator is not None:
+                    inst.animator.speed = 1.0 if n.active else 0.0
+                    inst.animator.update(dt)
         if self.blend.visible:
             self.blend.record(self.t, r.animator)
         low = r.pos.copy()
@@ -272,7 +300,8 @@ class Game:
         d = np.linalg.norm(self.centers - self.runner.pos[[0, 2]], axis=1)
         mover = [self.runner]
         cups = [c for i, c in enumerate(self.cups) if i not in w.taken]
-        crossing = [inst for inst, n in zip(self.npc_runners, w.npcs) if not n.done]
+        crossing = [inst for parts, n in zip(self.crossers, w.npcs)
+                    if not n.done and abs(n.s - w.dist) <= NEAR_CROSSER for inst in parts]
         visible = [self.scene.ground] + mover + self.npcs + crossing + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
         casters = mover + crossing + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
         self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)

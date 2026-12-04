@@ -6,6 +6,7 @@
   "bounce":     { "files": ["bounce_0.wav", "bounce_1.wav", "bounce_2.wav", "bounce_3.wav", "bounce_4.wav"], "gain": 0.7 },
   "wall":       { "files": ["wall_0.wav", "wall_1.wav"], "gain": 0.6 },
   "bark":       { "files": ["bark_0.wav", "bark_1.wav"], "gain": 0.45 },
+  "horn":       { "files": ["horn.wav"], "gain": 0.6 },
   "select":     { "files": ["select_0.wav"], "gain": 0.5, "ui": true },
   "finish":    { "files": ["fanfare.wav"], "gain": 0.7, "ui": true },
   "move":       { "files": ["move_0.wav"], "gain": 0.35, "ui": true }

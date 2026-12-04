@@ -116,6 +116,24 @@ def fanfare(path):
     print("saved", path, f"{len(pcm) / SR:.1f} s")
 
 
+def horn(path):
+    """assets/sounds/horn.wav: a two-tone car horn (a short beep, then a longer one)."""
+    out = np.zeros(int(0.9 * SR))
+    for start, dur in ((0.0, 0.22), (0.3, 0.45)):
+        n, s = int(dur * SR), int(start * SR)
+        wave_ = 0.5 * square(392.0, n, 0.5) + 0.5 * square(494.0, n, 0.5)
+        out[s:s + n] += 0.5 * wave_ * envelope(n, attack=0.01, release=0.05, decay_to=0.9)
+    out /= np.max(np.abs(out)) / 0.6
+    pcm = (np.clip(out, -1, 1) * 32767).astype(np.int16)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+    print("saved", path, f"{len(pcm) / SR:.1f} s")
+
+
 if __name__ == "__main__":
     main()
+    horn(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "sounds", "horn.wav"))
     fanfare(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "sounds", "fanfare.wav"))

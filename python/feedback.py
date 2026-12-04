@@ -25,7 +25,7 @@ class Feedback:
 
     def on_hit(self, e):
         t = e["t"]
-        names = {"hurdle": "허들", "bar": "낮은 바", "wall": "벽", "npc": "러너"}
+        names = {"hurdle": "허들", "bar": "낮은 바", "wall": "벽", "npc": "러너", "car": "자동차", "dogs": "강아지 떼"}
         self.message, self.message_t = f"{names[e['kind']]} 충돌!  HP -{HIT_DAMAGE}", MESSAGE_TIME
         self.log.append((t, "text"))
         if self.sound is not None:

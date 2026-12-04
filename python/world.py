@@ -12,7 +12,7 @@ import numpy as np
 
 import collision3d
 import course
-from npc import build_npcs
+from npc import build_crossers
 from runner import STAND_HEIGHT, Runner
 
 MAX_HP = 20                 # 10 hearts, 2 HP each (like Minecraft)
@@ -29,7 +29,7 @@ class World:
         self.runner = Runner(set_clip=set_clip)
         self.obstacles, self.margins = obstacles, margins
         self.stations = stations
-        self.npcs = build_npcs() if npcs is None else npcs      # runners that cross the lane
+        self.npcs = build_crossers() if npcs is None else npcs  # runners, cars and dog packs that cross the lane
         self.taken = set()                            # indices of the cups already taken
         self.status = self.READY
         self.t = 0.0                                  # race time (s)
