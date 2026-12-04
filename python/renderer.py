@@ -266,28 +266,51 @@ class Renderer:
         return ortho(-extent, extent, -extent, extent, 1.0, 140.0) @ look_at(eye, c, up)
 
     def _draw_instances(self, prog, instances, selected=None):
+        """Draw every instance. Speed-ups for a scene with hundreds of static props:
+        the model matrix of each mesh node of a static instance is computed once and kept,
+        and uniforms, textures and VAOs are only set when they differ from the last draw."""
+        main = prog is self.main
+        highlight = skinned = tex = color = vao = None
         for inst in instances:
-            if prog is self.main:
-                prog.vec3("u_highlight", (0.9, 0.7, 0.1) if inst is selected else (0, 0, 0))
+            if main:
+                h = (0.9, 0.7, 0.1) if inst is selected else (0, 0, 0)
+                if h != highlight:
+                    prog.vec3("u_highlight", h)
+                    highlight = h
             m = inst.model
-            world = inst.node_world()
             base = inst.matrix()
-            for i, node in enumerate(m.nodes):
-                if node["mesh"] is None:
-                    continue
-                if node["skin"] is not None:
-                    prog.i("u_skinned", 1)
-                    prog.mat4_array("u_joints", m.joint_matrices(node["skin"], world))
-                    prog.mat4("u_model", base)          # glTF: skinned mesh ignores its node transform
-                else:
-                    prog.i("u_skinned", 0)
-                    prog.mat4("u_model", base @ world[i])
+            if inst.animator is None:
+                cache = getattr(inst, "_draw_cache", None)
+                if cache is None or cache[0] is not base:
+                    world = inst.node_world()
+                    inst._draw_cache = cache = (base, [(i, base @ world[i]) for i, n in enumerate(m.nodes)
+                                                       if n["mesh"] is not None and n["skin"] is None])
+                nodes = [(i, mm, False) for i, mm in cache[1]]
+                world = None
+            else:
+                world = inst.node_world()
+                nodes = [(i, base if n["skin"] is not None else base @ world[i], n["skin"] is not None)
+                         for i, n in enumerate(m.nodes) if n["mesh"] is not None]
+            for i, mm, is_skinned in nodes:
+                node = m.nodes[i]
+                if is_skinned != skinned:
+                    prog.i("u_skinned", 1 if is_skinned else 0)
+                    skinned = is_skinned
+                if is_skinned:
+                    prog.mat4_array("u_joints", m.joint_matrices(node["skin"], world))   # glTF: skinned mesh ignores its node transform
+                prog.mat4("u_model", mm)
                 for pr in m.meshes[node["mesh"]]:
                     g = pr.gpu
-                    if prog is self.main:
-                        glBindTexture(GL_TEXTURE_2D, g["tex"])
-                        prog.vec4("u_color", g["color"])
-                    glBindVertexArray(g["vao"])
+                    if main:
+                        if g["tex"] != tex:
+                            glBindTexture(GL_TEXTURE_2D, g["tex"])
+                            tex = g["tex"]
+                        if g["color"] is not color:
+                            prog.vec4("u_color", g["color"])
+                            color = g["color"]
+                    if g["vao"] != vao:
+                        glBindVertexArray(g["vao"])
+                        vao = g["vao"]
                     glDrawElements(GL_TRIANGLES, g["count"], GL_UNSIGNED_INT, None)
         glBindVertexArray(0)
 

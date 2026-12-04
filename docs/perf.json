@@ -1,0 +1,11 @@
+{
+ "frames": 6486,
+ "sim_seconds": 108.6,
+ "hits": 0,
+ "status": "FINISHED",
+ "avg_ms": 15.05,
+ "avg_fps": 66.5,
+ "p99_ms": 20.5,
+ "fps_1pct_low": 48.8,
+ "worst_ms": 254.6
+}

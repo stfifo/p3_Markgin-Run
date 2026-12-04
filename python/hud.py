@@ -55,18 +55,25 @@ class Hud:
         self.vao, self.vbo = glGenVertexArrays(1), glGenBuffers(1)
         white = np.full((1, 1, 4), 255, np.uint8)
         self.white = self._texture(white.tobytes(), 1, 1)
+        px = np.zeros((len(HEART), len(HEART[0]), 4), np.uint8)       # the pixel-art heart as a tiny texture
+        for r, row in enumerate(HEART):
+            for c, ch in enumerate(row):
+                if ch == "1":
+                    px[r, c] = 255
+        self.heart_tex = self._texture(px.tobytes(), len(HEART[0]), len(HEART), nearest=True)
         self.fonts, self.cache = {}, {}
         self.font_path = find_font()
         self.quads = 0                                  # quads drawn this frame (for tests and tuning)
 
     @staticmethod
-    def _texture(data, w, h):
+    def _texture(data, w, h, nearest=False):
         tex = glGenTextures(1)
         glBindTexture(GL_TEXTURE_2D, tex)
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, data)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        f = GL_NEAREST if nearest else GL_LINEAR
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
         return tex
@@ -141,10 +148,7 @@ class Hud:
         return w, h
 
     def heart(self, x, y, cell, color):
-        for r, row in enumerate(HEART):
-            for c, ch in enumerate(row):
-                if ch == "1":
-                    self.rect(x + c * cell, y + r * cell, cell, cell, color)
+        self._quad(self.heart_tex, x, y, len(HEART[0]) * cell, len(HEART) * cell, color)
 
     def hearts(self, hp, max_hp, x, y, cell=4, hp_per_heart=2):
         gap = len(HEART[0]) * cell + 5
