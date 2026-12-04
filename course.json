@@ -1,0 +1,8 @@
+{
+  "kitScale": {"mini-characters": 2.2},
+  "ground": {"size": 500, "color": "#7cb85a"},
+  "sun": {"direction": [-0.45, -1.0, -0.35], "color": [1.0, 0.95, 0.85], "intensity": 2.0},
+  "camera": {"yaw": -90},
+  "player": {"model": "mini-characters/character-female-b.glb", "pos": [-220, 0, 0], "rotY": 90},
+  "props": []
+}
