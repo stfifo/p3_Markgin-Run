@@ -6,9 +6,10 @@ Controls
   Left / Right   move sideways (hold to speed up, let go to slow down)
   Up             jump (tap = small hop, hold = high jump; also steerable in the air)
   Down           slide
-  Space          start        R   restart        Esc   quit        F12   screenshot
-  B  show all obstacle boxes    C  screen shake on/off    M  mute    P  route on the road on/off
-  N  animation blend panel (1 / 2 / 3 = cross-fade 0.0 / 0.2 / 1.0 s)
+  Space          start, then pause / resume       Esc   quit        F12   screenshot
+  A  show all obstacle boxes    S  screen shake on/off    D  mute    Z  route on the road on/off
+  X  animation blend panel (1 / 2 / 3 = cross-fade 0.0 / 0.2 / 1.0 s)    C  restart
+  A key that is switched on is shown at the bottom of the screen with a grey background.
 The runner moves forward by itself along the winding course (see course.py).
 """
 import json
@@ -140,7 +141,8 @@ class Game:
             self.things.append(box_instance(lo, hi, color, "line"))
 
         self.trail = Trail()                          # the route is drawn on the road (trackviz.py): band, rails, arrows, trail
-        self.show_track = True                        # P key
+        self.show_track = True                        # Z key
+        self.paused = False                           # Space while running
         self.track_key, self.track_cache = None, {}
         # water stations: a worker beside the lane holds out a cup (the cup disappears when taken)
         self.cups, self.npcs = [], []
@@ -183,8 +185,9 @@ class Game:
         self.reset()
 
     def reset(self):
-        """A new run (R key). Keeps the C setting."""
+        """A new run (C key). Keeps the S setting."""
         self.world = World(self.start_s, set_clip=self._set_clip)
+        self.set_paused(False)
         self.feedback = Feedback(self.world, self.sound)
         self.feedback.shake_on = self.shake_on
         self.world.on_hit.append(self.viz.on_hit)
@@ -243,6 +246,19 @@ class Game:
         elif self.world.status in (World.FINISHED, World.OVER):
             self.reset()
 
+    def set_paused(self, paused):
+        self.paused = paused
+        self.sound.pause(paused)
+
+    def space(self):
+        """Space: start, pause or resume while running, restart after the end."""
+        if self.world.status == World.RUN:
+            self.set_paused(not self.paused)
+            if not self.paused:
+                self.sound.play("select")
+        else:
+            self.start()
+
     @staticmethod
     def _camera_yaw_of(direction):
         return math.atan2(-direction[0], -direction[2])      # camera looks along `direction`
@@ -253,6 +269,8 @@ class Game:
     # -- frame -------------------------------------------------------------
     def update(self, dt, keys):
         w, r = self.world, self.runner
+        if self.paused:                               # everything stands still: world, animations, effects, timers
+            return
         if self.autopilot:
             w.update(dt, **self.autopilot.keys(w))
         else:
@@ -408,7 +426,7 @@ class Game:
         elif w.status == World.OVER:
             h.rect(0, H * 0.33, W, 130, (0, 0, 0, 0.55))
             h.text("게임 오버", W / 2, H * 0.35, 56, (1, 0.4, 0.35, 1), "center")
-            h.text(f"{w.dist:.0f} m 지점   R 또는 Space: 다시 시작", W / 2, H * 0.35 + 72, 24, (1, 1, 1, 1), "center")
+            h.text(f"{w.dist:.0f} m 지점   C 또는 Space: 다시 시작", W / 2, H * 0.35 + 72, 24, (1, 1, 1, 1), "center")
         elif w.status == World.FINISHED:
             h.rect(0, H * 0.33, W, 150, (0, 0, 0, 0.55))
             hue = ((self.fx.t or 0.0) * 0.8) % 1.0                     # the title cycles through the rainbow
@@ -419,12 +437,28 @@ class Game:
                 h.rect(0, 0, W, H, (1, 1, 1, 0.6 * (1 - self.fx.t / 0.5)))
             h.text(f"기록 {w.t:.1f} 초   남은 HP {w.hp // 2} / {MAX_HP // 2}   충돌 {w.hits}회", W / 2, H * 0.35 + 72, 26,
                    (1, 1, 1, 1), "center")
-            h.text("R 또는 Space: 다시 시작", W / 2, H * 0.35 + 108, 20, (1, 1, 1, 0.8), "center")
+            h.text("C 또는 Space: 다시 시작", W / 2, H * 0.35 + 108, 20, (1, 1, 1, 0.8), "center")
         if self.blend.visible:
             self.blend.draw(h, self.runner.animator, W - 360, 100)
-        h.text("B 충돌 박스   C 화면 흔들림 " + ("켬" if self.feedback.shake_on else "끔") + "   M 소리   P 경로 표시 " + ("켬" if self.show_track else "끔") + "   N 애니메이션 블렌딩   R 다시 시작",
-               24, H - 34, 18, (1, 1, 1, 0.7))
+        if self.paused:
+            h.rect(0, 0, W, H, (0, 0, 0, 0.35))
+            h.rect(0, H * 0.40, W, 110, (0, 0, 0, 0.6))
+            h.text("일시정지", W / 2, H * 0.42, 52, (1, 1, 1, 1), "center")
+            h.text("Space: 계속     C: 다시 시작", W / 2, H * 0.42 + 70, 22, (1, 1, 1, 0.85), "center")
+        self.draw_key_chips(h)
         h.end()
+
+    def draw_key_chips(self, h):
+        """The keys along the bottom edge. A key that is switched on has a grey background and white text,
+        one that is off has plain, dimmer text."""
+        x, y, size, pad, gap = 24, H - 44, 18, 9, 10
+        for key, label, on in key_chips(self):
+            text = f"{key}  {label}"
+            width = h.text_size(text, size)[0] + 2 * pad
+            if on:
+                h.rect(x, y - 4, width, size + 14, CHIP_ON)
+            h.text(text, x + pad, y, size, (1, 1, 1, 1.0 if on else 0.6), shadow=not on)
+            x += width + gap
 
     def write_log(self, path):
         """The event log (hits, state changes, feedback) as JSON lines."""
@@ -444,8 +478,8 @@ class Game:
 # Keys are matched by their position on the keyboard (scancode), not by the letter they type:
 # with a Korean input method on, pressing B sends the letter "ㅠ" (key 12640) but the same scancode.
 KEY_BY_SCANCODE = {
-    pygame.KSCAN_SPACE: pygame.K_SPACE, pygame.KSCAN_R: pygame.K_r, pygame.KSCAN_B: pygame.K_b,
-    pygame.KSCAN_C: pygame.K_c, pygame.KSCAN_N: pygame.K_n, pygame.KSCAN_P: pygame.K_p, pygame.KSCAN_M: pygame.K_m,
+    pygame.KSCAN_SPACE: pygame.K_SPACE, pygame.KSCAN_A: pygame.K_a, pygame.KSCAN_S: pygame.K_s,
+    pygame.KSCAN_D: pygame.K_d, pygame.KSCAN_Z: pygame.K_z, pygame.KSCAN_X: pygame.K_x, pygame.KSCAN_C: pygame.K_c,
     pygame.KSCAN_0: pygame.K_0, pygame.KSCAN_1: pygame.K_1, pygame.KSCAN_2: pygame.K_2,
     pygame.KSCAN_3: pygame.K_3, pygame.KSCAN_ESCAPE: pygame.K_ESCAPE, pygame.KSCAN_F12: pygame.K_F12,
 }
@@ -456,31 +490,48 @@ def game_key(key, scancode):
     return KEY_BY_SCANCODE.get(scancode, key)
 
 
+CHIP_ON = (0.42, 0.42, 0.42, 0.92)      # background of a key that is switched on (the text is white)
+
+
+def key_chips(game):
+    """(key, label, switched on) for the keys shown at the bottom of the screen."""
+    status = game.world.status
+    space = "시작" if status == World.READY else "일시정지" if status == World.RUN and not game.paused else \
+        "계속" if game.paused else "다시 시작"
+    return [("Space", space, game.paused),
+            ("A", "충돌 박스", game.viz.show_all),
+            ("S", "화면 흔들림", game.feedback.shake_on),
+            ("D", "음소거", game.sound.muted),
+            ("Z", "경로 표시", game.show_track),
+            ("X", "애니메이션 블렌딩", game.blend.visible),
+            ("C", "다시 시작", False)]
+
+
 def handle_key(game, key):
     """One key press of the game (use game_key() to get `key`). True if it was a game key."""
     if key == pygame.K_SPACE:
-        game.start()
-    elif key == pygame.K_r:
-        game.reset()
-    elif key == pygame.K_b:
-        game.viz.show_all = not game.viz.show_all
+        game.space()
     elif key == pygame.K_c:
+        game.reset()
+    elif key == pygame.K_a:
+        game.viz.show_all = not game.viz.show_all
+    elif key == pygame.K_s:
         game.feedback.toggle_shake()
         game.shake_on = game.feedback.shake_on
-    elif key == pygame.K_p:
+    elif key == pygame.K_z:
         game.show_track = not game.show_track
-    elif key == pygame.K_n:
+    elif key == pygame.K_x:
         game.blend.toggle()
     elif key in (pygame.K_0, pygame.K_1, pygame.K_2, pygame.K_3):
         game.blend.set_option(key - pygame.K_0)
-    elif key == pygame.K_m:
+    elif key == pygame.K_d:
         game.sound.toggle_mute()
     else:
         return False
     return True
 
 
-GAME_KEYS = (pygame.K_SPACE, pygame.K_r, pygame.K_p, pygame.K_b, pygame.K_c, pygame.K_n, pygame.K_m,
+GAME_KEYS = (pygame.K_SPACE, pygame.K_a, pygame.K_s, pygame.K_d, pygame.K_z, pygame.K_x, pygame.K_c,
              pygame.K_0, pygame.K_1, pygame.K_2, pygame.K_3)
 
 
@@ -490,8 +541,8 @@ def main():
     game = Game()
     shot = os.environ.get("CG_SHOT")
     shot_sec = float(os.environ.get("CG_SHOT_SEC", "1.0"))
-    game.viz.show_all = bool(os.environ.get("CG_BOXES"))       # B key from the start
-    game.blend.visible = bool(os.environ.get("CG_PANEL"))      # N key from the start
+    game.viz.show_all = bool(os.environ.get("CG_BOXES"))       # A key from the start
+    game.blend.visible = bool(os.environ.get("CG_PANEL"))      # X key from the start
     if os.environ.get("CG_AUTO"):                 # the autopilot plays (CG_MISTAKE=wall,bar makes it fail those kinds)
         game.autopilot = Autopilot(mistakes=[m for m in os.environ.get("CG_MISTAKE", "").split(",") if m])
     fixed_step = bool(shot)

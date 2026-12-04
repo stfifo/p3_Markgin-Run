@@ -111,6 +111,11 @@ class Sound:
         self.music_channel.play(self.music, loops=-1)
         self.music_channel.set_volume(0.0 if self.muted else volume)
 
+    def pause(self, paused):
+        """Freeze or resume every playing sound (the game is paused)."""
+        if self.ok:
+            (pygame.mixer.pause if paused else pygame.mixer.unpause)()
+
     def toggle_mute(self):
         self.muted = not self.muted
         if self.ok and self.muted:

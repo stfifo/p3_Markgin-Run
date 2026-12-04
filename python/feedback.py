@@ -1,7 +1,7 @@
 """What the player sees, hears and feels at a collision (R7).
 
 One collision triggers four kinds of feedback: a text on the screen, a sound, the stumble
-animation and a short camera shake (the shake can be switched off with the C key).
+animation and a short camera shake (the shake can be switched off with the S key).
 Each feedback is also written to `log`, so a test can count them.
 """
 import math
@@ -18,7 +18,7 @@ class Feedback:
         self.world, self.sound = world, sound
         self.log = []                   # (time, kind) with kind in text, sound, anim, shake
         self.message, self.message_t = "", 0.0
-        self.shake_on = True            # C key
+        self.shake_on = True            # S key
         self.shake_t = 0.0
         self.hit_flash = 0.0
         world.on_hit.append(self.on_hit)

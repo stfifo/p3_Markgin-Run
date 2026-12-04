@@ -1,4 +1,4 @@
-"""Animation blending HUD (N key): shows how the character's pose is mixed.
+"""Animation blending HUD (X key): shows how the character's pose is mixed.
 
 When the state changes, the Animator cross-fades from the old clip to the new one:
 pose = (1 - a) * old + a * new, with a growing from 0 to 1 over the fade time. This panel
@@ -39,7 +39,7 @@ class BlendControl:
     def draw(self, hud, anim, x, y):
         old, wo, new, wn = weights(anim)
         hud.rect(x - 12, y - 10, 340, 168, (0, 0, 0, 0.55))
-        hud.text("애니메이션 블렌딩 (N)", x, y, 22, (1, 0.95, 0.6, 1))
+        hud.text("애니메이션 블렌딩 (X)", x, y, 22, (1, 0.95, 0.6, 1))
         fade = "상태별" if self.fade is None else f"{self.fade:.1f} s"
         hud.text(f"cross-fade: {fade}   (1: 0.0  2: 0.2  3: 1.0  0: 자동)", x, y + 30, 15, (1, 1, 1, 0.9))
         for i, (name, w, color) in enumerate(((old, wo, (0.45, 0.65, 1, 1)), (new, wn, (1, 0.6, 0.3, 1)))):

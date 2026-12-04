@@ -53,7 +53,7 @@ def dashed_lines(lo, hi):
 class CollisionViz:
     def __init__(self):
         self.active = None              # the shown collision: dict or None
-        self.show_all = False           # B key: all obstacle boxes (debugging)
+        self.show_all = False           # A key: all obstacle boxes (debugging)
         self.draw_calls = 0             # calls of renderer.draw_shapes / draw_boxes (for the test)
 
     def on_hit(self, event):
@@ -103,7 +103,7 @@ class CollisionViz:
             renderer.draw_shapes(solid, GL_TRIANGLES, view, proj, RED, depth=True, alpha=SOLID_ALPHA)
             renderer.draw_shapes(dashed, GL_LINES, view, proj, RED, depth=False)
             self.draw_calls += 2
-        if self.show_all:                                   # B key: the runner's box and all obstacle boxes
+        if self.show_all:                                   # A key: the runner's box and all obstacle boxes
             boxes = list(obstacle_boxes) + ([player_box] if player_box else [])
             if boxes:
                 renderer.draw_boxes(boxes, view, proj, color=(0.2, 0.9, 1.0))

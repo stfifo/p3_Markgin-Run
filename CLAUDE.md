@@ -32,7 +32,7 @@ uv run python ../tools/make_town.py                  # scene.json을 2x2로 이�
 
 ## 주의할 점
 
-- **키는 글자가 아니라 자판 위치(scancode)로 처리한다** (`marathon.KEY_BY_SCANCODE`). 한글 입력기가 켜져 있으면 `B`가 'ㅠ'(key=12640)로 오지만 scancode는 그대로다. 새 키는 이 표에 넣어야 한다.
+- **키는 글자가 아니라 자판 위치(scancode)로 처리한다** (`marathon.KEY_BY_SCANCODE`). 한글 입력기가 켜져 있으면 예전 `B` 키가 'ㅠ'(key=12640)로 오지만 scancode는 그대로다. 새 키는 이 표에 넣어야 한다.
 - 가로지르는 장애물의 위치(`npc.SPECS/CAR_SPECS/PACK_SPECS`의 s)는 고정 장애물 사이 가운데(s = 23 + 14k), 코너와 급수대에서 9 m 이상, 첫 벽 이후여야 한다(`test_crossers`가 검사). `route.json`을 바꾸면 이 값들과 `docs/perf.json`을 다시 맞춰야 한다. 테스트에서 시작 위치를 정할 때는 코너를 넘지 않게 한다(옆 오프셋을 그 구간에 적용하기 때문).
 - 성능은 PyOpenGL 호출 수(그려지는 인스턴스 수)가 지배한다. 새 물체는 거리로 걸러 그리고(`CULL`, `NEAR_CROSSER`), 매 프레임 계산이 큰 것은 캐시한다(`TRACK_STEP`).
 - 새 효과음은 `assets/sounds/sounds.json`에 역할을 등록해야 `Sound.play(역할)`로 쓸 수 있다. 쓰지 않는 에셋은 일부러 지웠다(`ASSETS.md`). 새 모델이 필요하면 git 기록에서 되살린다.
