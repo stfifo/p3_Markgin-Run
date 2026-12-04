@@ -115,7 +115,14 @@ class Game:
 
         self.obstacles = course.OBSTACLES
         self.things = []                              # drawn besides town and runner
+        self.walls = []                               # sliding walls: (obstacle, instance), moved every frame
         for ob in self.obstacles:
+            if ob.kind == "wall":                     # the box is built around its centre and placed with the instance
+                half = (ob.hi - ob.lo) / 2
+                inst = Instance(BoxModel(-half, half, srgb_hex_to_linear(ob.color), "wall"))
+                inst.pos[:] = ob.center
+                self.walls.append((ob, inst))
+                continue
             self.things.append(box_instance(ob.lo, ob.hi, ob.color, ob.kind))
             if ob.kind == "bar":                      # two posts hold the bar (decoration, no collision)
                 seg_i, fwd = course.locate(ob.s)
@@ -142,7 +149,7 @@ class Game:
             worker.animator = Animator(worker.model, "holding-right")
             self.npcs.append(worker)
             self.cups.append(box_instance(st.lo, st.hi, "#3fa9f5", "cup"))
-        self.station_things = self.npcs + self.cups
+        self.station_things = self.npcs + self.cups + [inst for _, inst in self.walls]
         self.crossers = []                              # what crosses the lane (npc.py): runners, cars, dog packs
         for c in npc.build_crossers():                  # one list of drawn instances per crosser, same order as World.npcs
             if c.kind == "car":
@@ -272,6 +279,8 @@ class Game:
         r.animator.update(dt)
         for n in self.npcs:
             n.animator.update(dt)
+        for ob, inst in self.walls:                                    # the sliding walls follow the world
+            inst.pos[:] = ob.center
         for i, (parts, n) in enumerate(zip(self.crossers, w.npcs)):    # the crossers: runners, cars, dogs
             if n.active and not self.crossing[i]:                      # it sets off: a bark or a horn
                 self.crossing[i] = True
@@ -320,8 +329,9 @@ class Game:
         cups = [c for i, c in enumerate(self.cups) if i not in w.taken]
         crossing = [inst for parts, n in zip(self.crossers, w.npcs)
                     if not n.done and abs(n.s - w.dist) <= NEAR_CROSSER for inst in parts]
-        visible = [self.scene.ground] + mover + self.npcs + crossing + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
-        casters = mover + crossing + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
+        walls = [inst for ob, inst in self.walls if abs(ob.s - w.dist) <= CULL]
+        visible = [self.scene.ground] + mover + self.npcs + crossing + cups + walls + [inst for inst, x in zip(self.static, d) if x < CULL]
+        casters = mover + crossing + [inst for ob, inst in self.walls if abs(ob.s - w.dist) <= SHADOW_CULL] + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
         self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)
         if self.show_track:
             self.draw_track(view, proj)

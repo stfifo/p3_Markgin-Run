@@ -57,7 +57,7 @@ class RightAndWrongActions(unittest.TestCase):
         good = [trial(ob, Autopilot(j)).hits for ob in obs for j in JITTERS]
         self.assertEqual(good, [0] * len(good))                       # stepping aside always passes
         # standing in front of the wall, a jump or a slide does not help
-        bad = [trial(ob, Autopilot(0, mistakes=("wall",)), lateral=wall_side(ob) * 1.75).hits for ob in obs]
+        bad = [trial(ob, Autopilot(0, mistakes=("wall",)), lateral=wall_side(ob) * course.ON_TIME_AT).hits for ob in obs]
         self.assertTrue(all(h == 1 for h in bad), bad)
 
     def test_bar_is_not_passed_by_jumping_and_hurdle_not_by_sliding(self):

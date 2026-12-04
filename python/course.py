@@ -13,6 +13,7 @@ Pure data and numbers (no OpenGL), so tests and the game share it.
 Each section has its own collision margin (the difficulty knob, see docs/PLAN.md).
 """
 import json
+import math
 import os
 
 import numpy as np
@@ -111,18 +112,53 @@ CORNER_CLEARANCE = 9.0              # no obstacle this close to a turn
 END_CLEARANCE = 12.0                # nor this close to the finish line
 
 
+WALL_SPEEDS = (1.0, 1.4, 1.8)       # m/s: walls slide from side to side, faster in each section
+ON_TIME_AT = 1.2                    # m: where a wall is when the runner arrives on time (see Obstacle)
+
+
 class Obstacle:
-    """One obstacle: its kind, section and the exact box (lo, hi) that is drawn and tested."""
+    """One obstacle: its kind, section and the exact box (lo, hi) that is drawn and tested.
+
+    A wall slides sideways: its centre goes back and forth between the two sides of the lane at
+    a constant speed (a triangle wave, lateral_at(t)). The wave is timed so that a runner who
+    arrives on time (5 m/s from the start, `s / RUN_SPEED` seconds) meets the wall at 1.2 m on its
+    `home` side, moving on; the safe place is then the other side. A runner who is late meets the
+    wall somewhere else. World.update() calls set_time(clock) every frame, so lo/hi are the box
+    at that time. Hurdles and bars stay put."""
 
     def __init__(self, kind, s, lateral):
         y0, y1, depth, half, color = KINDS[kind]
         self.kind, self.s, self.color = kind, s, color
         self.section = section_of(s)
-        self.seg, forward = locate(s)
-        seg = SEGMENTS[self.seg]
+        self.seg, self.forward = locate(s)
         if half is None:
             lateral, half = 0.0, LANE_HALF
-        self.lo, self.hi = oriented_box(seg, forward, lateral, depth, half, y0, y1)
+        self._shape = (depth, half, y0, y1)
+        self.home = lateral                                  # lateral offset of the centre at race time 0
+        self.speed = WALL_SPEEDS[self.section] if kind == "wall" else 0.0
+        self.travel = abs(lateral)                           # the centre moves between -travel and +travel
+        self.phase = 0.0
+        if self.speed:                                       # time shift: at the nominal arrival the centre is at 1.2 m on the home side
+            u0 = 0.5 + (1 + ON_TIME_AT / self.travel) / 4    # tri(u0) = ON_TIME_AT / travel
+            self.phase = u0 * 4 * self.travel / self.speed - s / RUN_SPEED
+        self.set_time(0.0)
+
+    def lateral_at(self, t):
+        """Lateral offset of the box centre (+ = the runner's right) at race time t."""
+        if not self.speed:
+            return self.home
+        u = (t + self.phase) * self.speed / (4 * self.travel)     # cycles: a full back-and-forth is 4 * travel long
+        return math.copysign(self.travel, self.home) * (4 * abs(u % 1.0 - 0.5) - 1)
+
+    def set_time(self, t):
+        depth, half, y0, y1 = self._shape
+        self.lateral = self.lateral_at(t)
+        self.lo, self.hi = oriented_box(SEGMENTS[self.seg], self.forward, self.lateral, depth, half, y0, y1)
+
+    @property
+    def home_side(self):
+        """+1 if the wall starts on the runner's right, -1 on the left (0 for the full-lane obstacles)."""
+        return math.copysign(1.0, self.home) if self.home else 0.0
 
     @property
     def center(self):

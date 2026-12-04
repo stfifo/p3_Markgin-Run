@@ -126,12 +126,15 @@ PACK_SPECS = ((149.0, 3.5), (233.0, 3.5), (429.0, 4.0), (499.0, 4.0))      # sec
 
 
 def _start_side(s):
-    """Each crosser starts on the side where the player is after the previous wall."""
-    walls = [ob for ob in course.OBSTACLES if ob.kind == "wall" and ob.s < s]
-    prev = walls[-1]
-    seg = course.SEGMENTS[prev.seg]
-    wall_side = 1.0 if float(np.dot(prev.center - seg.start, seg.right)) > 0 else -1.0
-    return -wall_side
+    """A crosser starts on the side where the player should be: the side the nearest wall is not on when
+    the player arrives on time (the wall's home side is where it is then, see Obstacle). A crosser that
+    comes right before a wall (within 10 m) uses that wall, any other uses the wall before it, so the
+    player never has to cross the lane between a crosser and the wall next to it."""
+    walls = [ob for ob in course.OBSTACLES if ob.kind == "wall"]
+    ahead = [ob for ob in walls if ob.s > s]
+    if ahead and ahead[0].s - s <= 10.0:
+        return -ahead[0].home_side
+    return -[ob for ob in walls if ob.s < s][-1].home_side
 
 
 def build_npcs():

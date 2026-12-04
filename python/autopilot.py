@@ -16,13 +16,13 @@ SLIDE_TAIL = 1.2        # m: and is held until this far behind it
 STEER_DISTANCE = 14.0   # m: start moving aside this early for a wall
 SIDE_TARGET = 1.6       # m from the lane centre
 NPC_DISTANCE = 12.0      # m: look this far ahead for an NPC runner
+WALL_WINDOW = (-0.25, -0.12, 0.0, 0.12, 0.25)   # s round the arrival time: the wall must be clear of the runner's box then
 SLIDE_BRAKE = 10.0      # m/s^2 used to predict where the sideways glide stops
 
 
 def wall_side(ob):
-    """+1 if the wall is on the runner's right, -1 on the left."""
-    seg = course.SEGMENTS[ob.seg]
-    return 1.0 if float(np.dot(ob.center - seg.start, seg.right)) > 0 else -1.0
+    """+1 if the wall starts on the runner's right, -1 on the left (it slides, see Obstacle.lateral_at)."""
+    return ob.home_side
 
 
 class Autopilot:
@@ -31,6 +31,7 @@ class Autopilot:
         self.drink = drink                 # take the cup at a water station when HP is not full
         self.mistakes = set(mistakes)
         self.fail_at = set(fail_at)         # indices (in course.OBSTACLES) of single obstacles it fails on purpose
+        self.side_of = {}                   # wall -> the side of the lane (+1/-1) the pilot chose to pass it on
 
     def next_obstacle(self, world):
         for ob in world.obstacles:
@@ -59,8 +60,28 @@ class Autopilot:
         elif ob.kind == "bar":
             keys["down"] = -SLIDE_TAIL < d <= v * SLIDE_LEAD      # held until the bar is behind
         elif ob.kind == "wall" and d < STEER_DISTANCE and not (npc and npc.s < ob.s):
-            self._steer(world, -wall_side(ob) * SIDE_TARGET, keys)
+            self._steer(world, self._wall_target(world, ob, d), keys)
         return keys
+
+    def _wall_target(self, world, wall, d):
+        """Lateral offset to stand at when the sliding wall comes by: clear of the wall's box for the whole
+        time the runner's box is beside it (a short window round the arrival time). Picks the nearest such
+        place and keeps to the same side once it has chosen, so it does not flip while the wall passes the middle."""
+        v = max(world.runner.forward_speed, 0.1)
+        t_arrive = world.clock + max(d, 0.0) / v
+        need = wall._shape[1] + course.RUNNER_HALF_WIDTH + world.margins[wall.section] + 0.05
+        centres = [wall.lateral_at(t_arrive + dt) for dt in WALL_WINDOW]
+        spots = np.arange(-course.LATERAL_LIMIT + 0.05, course.LATERAL_LIMIT - 0.04, 0.1)
+        room = np.array([min(abs(p - c) for c in centres) for p in spots])
+        ok = spots[room >= need]
+        if not len(ok):                                   # no safe place: the one with the most room
+            return float(spots[int(np.argmax(room))])
+        side = self.side_of.get(id(wall))
+        if side is not None and np.any(ok * side > 0):
+            ok = ok[ok * side > 0]
+        best = float(ok[int(np.argmin(np.abs(ok - world.lat)))])
+        self.side_of[id(wall)] = 1 if best > 0 else -1
+        return best
 
     @staticmethod
     def _steer(world, target, keys):

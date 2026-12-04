@@ -48,6 +48,10 @@ class World:
         self.on_state = []                            # observers: f(status)
         self.on_heal = []                             # observers: f(event)
         self.on_reward = []                           # observers: f(event) with event kind "streak" or "section"
+        self.clock0 = start_s / course.RUN_SPEED      # the walls' clock: a runner who starts further on arrives on time too
+        for ob in self.obstacles:
+            if ob.speed:
+                ob.set_time(self.clock0)
         self.items = sorted(list(self.obstacles) + list(self.npcs), key=lambda o: o.s)   # everything to get past, in order
         self.next_item = sum(1 for o in self.items if o.s + PASSED_BY < start_s)          # items before the start do not count
         self.touched = set()                          # ids of the items the runner overlapped (a hit or not)
@@ -69,6 +73,11 @@ class World:
     def margin(self):
         return self.margins[self.section]
 
+    @property
+    def clock(self):
+        """Time as the sliding walls see it: race time plus the time it takes to run to where the race started."""
+        return self.clock0 + self.t
+
     def log(self, type, **data):
         self.events.append({"t": self.t, "type": type, **data})
         return self.events[-1]
@@ -89,6 +98,9 @@ class World:
         if self.status != self.RUN:
             return
         self.t += dt
+        for ob in self.obstacles:
+            if ob.speed:
+                ob.set_time(self.clock)               # sliding walls
         self.invulnerable = max(0.0, self.invulnerable - dt)
         forward, sideways = self.runner.update(dt, left=left, right=right, jump=jump, down=down)
         seg = self.segment

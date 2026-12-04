@@ -11,9 +11,16 @@ from world import World
 DT = 1 / 60
 
 
+def testable():
+    """Indices of the runners that start far enough after a corner to be run alone (the one at 121 m is 11 m after it)."""
+    return [i for i, n in enumerate(npc.build_npcs())
+            if n.s - max(c for c in course.CORNERS if c < n.s) - 2.0 >= n.lead + 3.0]
+
+
 def trial(i, pilot, lateral=None):
     spec = npc.build_npcs()[i]
-    w = World(start_s=spec.s - 25.0, obstacles=[], npcs=[spec], stations=[])
+    start = max(spec.s - 25.0, max(c for c in course.CORNERS if c < spec.s) + 2.0)     # not before the corner: the lateral offset is set on this segment
+    w = World(start_s=start, obstacles=[], npcs=[spec], stations=[])
     if lateral is not None:
         w.lat = lateral
         w.pos = w.segment.point(float(np.dot(w.pos - w.segment.start, w.segment.dir)), lateral)
@@ -39,12 +46,13 @@ class Npc(unittest.TestCase):
         self.assertFalse(n.solid)
 
     def test_standing_on_the_side_it_leaves_passes(self):
-        for i in range(3):
+        self.assertGreaterEqual(len(testable()), 3)
+        for i in testable():
             w, n = trial(i, Autopilot(), lateral=None)
             self.assertEqual(w.hits, 0, i)
 
     def test_standing_in_its_way_collides(self):
-        for i in range(3):
+        for i in testable():
             w, n = trial(i, Autopilot(mistakes=("npc",)), lateral=-n_side(i) * 1.6)
             self.assertEqual(w.hits, 1, i)
             hit = [e for e in w.events if e["type"] == "hit"][0]
