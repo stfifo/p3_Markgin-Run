@@ -75,3 +75,22 @@
 
 - Kenney에는 이 밖에도 CC0 3D 키트가 많습니다(가구, 우주, 성, 음식, 플랫포머 등). 같은 스타일이라 섞어 쓰기 좋습니다.
 - 다른 곳의 에셋을 쓸 때는 라이선스를 확인하고 보고서에 출처를 적으세요. CC-BY는 출처 표기가 필수입니다.
+
+
+## 장애물 마라톤에서 실제로 쓴 에셋
+
+P3 작품(`python/marathon.py`)에 새로 내려받은 에셋은 없습니다. 위 목록 중 아래만 사용했습니다.
+
+| 쓴 곳 | 에셋 | 라이선스 |
+|---|---|---|
+| 마을 배경 (`town.json`) | Starter Pack의 `scene.json` 마을(Kenney City Kit Suburban, Roads, Commercial, Nature Kit, Car Kit)을 `tools/make_town.py`로 2 × 2로 이어 붙임 | CC0 |
+| 달리는 캐릭터 | `mini-characters/character-female-b.glb` (Kenney Mini Characters). 애니메이션 sprint, jump, fall, crouch, die, idle | CC0 |
+| 급수대 작업자 | `mini-characters/character-worker.glb` (애니메이션 holding-right) | CC0 |
+| 발소리 | `step_hard_0..2.wav` | CC0 |
+| 점프 소리 | `throw_0..1.wav` | 코드로 만든 소리 (earshot, MIT) |
+| 착지 소리 | `bounce_0..4.wav` | CC0 |
+| 충돌 소리 | `wall_0..1.wav` | CC0 |
+| 시작, 물 받기 소리 | `select_0.wav` | CC0 |
+| 장애물, 급수 컵, 선 | 코드로 만든 색 박스(`python/boxmodel.py`). 외부 에셋 없음 | - |
+| HUD 하트 | 코드에서 만든 7 × 6 픽셀 이미지. 외부 에셋 없음 | - |
+| HUD 글꼴 | 실행하는 컴퓨터의 시스템 글꼴(macOS AppleSDGothicNeo 등)을 불러 씀. 저장소에 글꼴 파일을 넣지 않음 | 각 운영체제 라이선스 |
