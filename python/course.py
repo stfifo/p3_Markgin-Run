@@ -1,66 +1,125 @@
-"""The marathon course: a straight lane along +X, three sections, 18 obstacles.
+"""The marathon course: a route along the roads of the Starter Pack town.
+
+    start (-54, 16) --east--> (24, 16) --north--> (24, -16) --west--> (-24, -16) --south--> (-24, 44)
+
+It circles the central plaza once (the ring of roads x = +-24, z = +-16) and then runs
+on south along the west road. The route is 218 m long.
+
+The route is a list of straight segments that turn by 90 degrees, so every
+obstacle box stays axis-aligned in world space. That keeps collision simple:
+the runner is an axis-aligned box too, whatever direction it runs.
 
 Pure data and numbers (no OpenGL), so tests and the game share it.
 Each section has its own collision margin (the difficulty knob, see docs/PLAN.md).
 """
 import numpy as np
 
-START_X = -220.0
-FINISH_X = 230.0
-LANE_HALF = 3.0                     # the lane is z in [-3, 3]
-SECTION_LENGTH = (FINISH_X - START_X) / 3
+WAYPOINTS = ((-54.0, 16.0), (24.0, 16.0), (24.0, -16.0), (-24.0, -16.0), (-24.0, 44.0))   # (x, z)
+LANE_HALF = 3.0                     # obstacles span the lane z' in [-3, 3] (lateral offset)
+RUNNER_HALF_WIDTH = 0.35            # half width of the runner's collision box
+LATERAL_LIMIT = LANE_HALF - 0.35    # the runner's centre stays this close to the lane centre
 MARGINS = (0.00, 0.15, 0.30)        # metres added to every side of an obstacle box, per section
 RUN_SPEED = 5.0                     # m/s, automatic forward speed
 
-# kind -> (y_lo, y_hi, depth along x, half width along z or None = whole lane, color)
+
+class Segment:
+    """One straight piece of the route. `right` is the runner's right-hand side."""
+
+    def __init__(self, a, b, s0):
+        a, b = np.array([a[0], 0.0, a[1]]), np.array([b[0], 0.0, b[1]])
+        self.start = a
+        self.length = float(np.linalg.norm(b - a))
+        self.dir = (b - a) / self.length
+        self.right = np.array([-self.dir[2], 0.0, self.dir[0]])
+        self.s0 = s0                # distance along the route where this segment starts
+
+    def point(self, forward, lateral=0.0):
+        return self.start + self.dir * forward + self.right * lateral
+
+
+def _build_segments():
+    segs, s = [], 0.0
+    for a, b in zip(WAYPOINTS[:-1], WAYPOINTS[1:]):
+        seg = Segment(a, b, s)
+        segs.append(seg)
+        s += seg.length
+    return segs
+
+
+SEGMENTS = _build_segments()
+LENGTH = SEGMENTS[-1].s0 + SEGMENTS[-1].length
+SECTION_LENGTH = LENGTH / 3
+CORNERS = [seg.s0 for seg in SEGMENTS[1:]]          # distances where the route turns
+
+
+def locate(s):
+    """(segment index, forward offset inside it) for a distance s along the route."""
+    for k, seg in enumerate(SEGMENTS):
+        if s < seg.s0 + seg.length or k == len(SEGMENTS) - 1:
+            return k, s - seg.s0
+
+
+def section_of(s):
+    """0, 1 or 2 for the part of the route at distance s."""
+    return int(min(2, max(0, s // SECTION_LENGTH)))
+
+
+def margin_at(s):
+    return MARGINS[section_of(s)]
+
+
+def oriented_box(seg, forward, lateral, depth, across_half, y0, y1):
+    """World AABB of a box on a segment: `depth` along the run, `across_half` to each side
+    of the lateral offset `lateral`. Segments turn by 90 degrees, so it is axis-aligned."""
+    c = seg.point(forward, lateral)
+    half = np.abs(seg.dir) * depth / 2 + np.abs(seg.right) * across_half
+    return np.array([c[0] - half[0], y0, c[2] - half[2]]), np.array([c[0] + half[0], y1, c[2] + half[2]])
+
+
+# kind -> (y_lo, y_hi, depth along the run, half width across or None = whole lane, color)
 KINDS = {
     "hurdle": (0.0, 0.4, 0.3, None, "#e8742a"),
     "bar":    (1.1, 1.6, 0.3, None, "#8e44ad"),
     "wall":   (0.0, 2.0, 0.5, 1.25, "#5d6d7e"),
 }
-# six obstacles per section; walls alternate between the left and right side of the lane
 PATTERN = ("hurdle", "bar", "wall", "hurdle", "wall", "bar")
-FIRST_X = START_X + 20.0
-SPACING = 25.0
+FIRST_S = 16.0
+SPACING = 14.0
+CORNER_CLEARANCE = 9.0              # no obstacle this close to a turn
+END_CLEARANCE = 12.0                # nor this close to the finish line
 
 
 class Obstacle:
     """One obstacle: its kind, section and the exact box (lo, hi) that is drawn and tested."""
 
-    def __init__(self, kind, x, z_center, section):
+    def __init__(self, kind, s, lateral):
         y0, y1, depth, half, color = KINDS[kind]
-        self.kind = kind
-        self.section = section
-        self.color = color
-        zc = 0.0 if half is None else z_center
-        zh = LANE_HALF if half is None else half
-        self.lo = np.array([x - depth / 2, y0, zc - zh])
-        self.hi = np.array([x + depth / 2, y1, zc + zh])
+        self.kind, self.s, self.color = kind, s, color
+        self.section = section_of(s)
+        self.seg, forward = locate(s)
+        seg = SEGMENTS[self.seg]
+        if half is None:
+            lateral, half = 0.0, LANE_HALF
+        self.lo, self.hi = oriented_box(seg, forward, lateral, depth, half, y0, y1)
 
     @property
-    def x(self):
-        return float((self.lo[0] + self.hi[0]) / 2)
-
-
-def section_of(x):
-    """0, 1 or 2 for the part of the course around x."""
-    return int(min(2, max(0, (x - START_X) // SECTION_LENGTH)))
-
-
-def margin_at(x):
-    return MARGINS[section_of(x)]
+    def center(self):
+        return (self.lo + self.hi) / 2
 
 
 def build_obstacles():
-    obstacles, side = [], 1
-    for i in range(3 * len(PATTERN)):
-        kind = PATTERN[i % len(PATTERN)]
-        x = FIRST_X + SPACING * i
-        z = 0.0
-        if kind == "wall":
-            z = side * (LANE_HALF - KINDS["wall"][3])      # flush with the lane edge
-            side = -side
-        obstacles.append(Obstacle(kind, x, z, section_of(x)))
+    obstacles, side, i = [], 1, 0
+    s = FIRST_S
+    while s < LENGTH - END_CLEARANCE:
+        if all(abs(s - c) >= CORNER_CLEARANCE for c in CORNERS):
+            kind = PATTERN[i % len(PATTERN)]
+            lateral = 0.0
+            if kind == "wall":                    # walls alternate between the two sides of the lane
+                lateral = side * (LANE_HALF - KINDS["wall"][3])
+                side = -side
+            obstacles.append(Obstacle(kind, s, lateral))
+            i += 1
+        s += SPACING
     return obstacles
 
 
