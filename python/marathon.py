@@ -45,7 +45,8 @@ from scene import ROOT, Instance, Scene, srgb_hex_to_linear
 
 
 CULL = 100.0            # metres: farther objects are not drawn (the town has 860 props)
-NEAR_CROSSER = 70.0      # metres: crossers farther than this are neither moved nor drawn
+TRACK_STEP = 4.0          # metres: the drawn piece of the route is rebuilt this often
+NEAR_CROSSER = 45.0      # metres: crossers farther than this are neither moved nor drawn
 SHADOW_CULL = 36.0      # metres: only objects this close cast shadows (the shadow map is 48 m wide)
 
 
@@ -140,6 +141,7 @@ class Game:
 
         self.trail = Trail()                          # the route is drawn on the road (trackviz.py): band, rails, arrows, trail
         self.show_track = True                        # P key
+        self.track_key, self.track_cache = None, {}
         # water stations: a worker beside the lane holds out a cup (the cup disappears when taken)
         self.cups, self.npcs = [], []
         for st in course.STATIONS:
@@ -345,7 +347,11 @@ class Game:
 
     def draw_track(self, view, proj):
         """The route on the road: translucent band, rails, chevrons, the corner arrow and the runner's trail."""
-        r, shapes = self.renderer, track_shapes(self.world.dist)
+        r = self.renderer
+        key = int(self.world.dist // TRACK_STEP)                    # the road does not change: rebuild every few metres
+        if key != self.track_key:
+            self.track_key, self.track_cache = key, track_shapes(key * TRACK_STEP)
+        shapes = self.track_cache
         for sec in range(3):
             if f"band{sec}" in shapes:
                 r.draw_shapes(shapes[f"band{sec}"], GL_TRIANGLES, view, proj, SECTION_COLOR[sec], depth=True, alpha=BAND_ALPHA)

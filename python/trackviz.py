@@ -135,15 +135,18 @@ class Trail:
         pts = list(self.points)
         if head is not None and pts:
             pts.append(np.array([head[0], head[2]], float))
-        quads = []
-        for a, b in zip(pts[:-1], pts[1:]):
-            d = b - a
-            n = np.linalg.norm(d)
-            if n < 1e-6:
-                continue
-            side = np.array([-d[1], d[0]]) / n * self.WIDTH
-            p = [a - side, b - side, b + side, a + side]
-            quads.append([np.array([q[0], Y_TRAIL, q[1]]) for q in (p[0], p[1], p[2], p[0], p[2], p[3])])
-        half = len(quads) // 2
-        flat = lambda qs: np.array([v for q in qs for v in q]) if qs else np.zeros((0, 3))
-        return flat(quads[:half]), flat(quads[half:])
+        if len(pts) < 2:
+            return np.zeros((0, 3)), np.zeros((0, 3))
+        pts = np.array(pts)
+        a, b = pts[:-1], pts[1:]
+        d = b - a
+        n = np.linalg.norm(d, axis=1)
+        keep = n >= 1e-6
+        a, b, d, n = a[keep], b[keep], d[keep], n[keep]
+        side = np.stack([-d[:, 1], d[:, 0]], axis=1) / n[:, None] * self.WIDTH
+        corners = np.stack([a - side, b - side, b + side, a + side], axis=1)            # (quads, 4, 2)
+        tri = corners[:, [0, 1, 2, 0, 2, 3]]                                            # (quads, 6, 2)
+        verts = np.zeros(tri.shape[:2] + (3,))
+        verts[..., 0], verts[..., 1], verts[..., 2] = tri[..., 0], Y_TRAIL, tri[..., 1]
+        half = len(verts) // 2
+        return verts[:half].reshape(-1, 3), verts[half:].reshape(-1, 3)
