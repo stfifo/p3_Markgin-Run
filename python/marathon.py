@@ -8,6 +8,7 @@ Controls
   Down           slide
   Space          start        R   restart        Esc   quit        F12   screenshot
   B  show all obstacle boxes    C  screen shake on/off    M  mute
+  N  animation blend panel (1 / 2 / 3 = cross-fade 0.0 / 0.2 / 1.0 s)
 The runner moves forward by itself along the winding course (see course.py).
 """
 import json
@@ -25,9 +26,11 @@ import course
 from actors import heading_of, turn_toward
 from boxmodel import BoxModel
 from camera import FollowCamera, look_at, rotate_y, scale, translate
+from gltf import Animator
 from main import H, W, screenshot, setup_window
 from physics import make_collider
 from renderer import Renderer
+from animhud import BlendControl
 from autopilot import Autopilot
 from feedback import Feedback
 from hud import Hud, project
@@ -93,6 +96,7 @@ class Game:
         self.hud = Hud(W, H)
         self.sound = Sound()
         self.viz = CollisionViz()
+        self.blend = BlendControl()
 
         self.runner = scene.make(scene.data["player"])
         self.runner.__class__ = TiltedInstance
@@ -118,9 +122,20 @@ class Game:
             lo, hi = course.oriented_box(course.SEGMENTS[seg_i], fwd, 0.0, 0.5, course.LANE_HALF, 0.0, 0.03)
             self.things.append(box_instance(lo, hi, color, "line"))
 
+        # water stations: a worker beside the lane holds out a cup (the cup disappears when taken)
+        self.cups, self.npcs = [], []
+        for st in course.STATIONS:
+            npc = scene.make({"model": "mini-characters/character-worker.glb", "pos": [0, 0, 0], "scale": 2.2})
+            npc.pos[:] = st.npc_pos
+            npc.heading = heading_of(st.npc_dir)
+            npc.animator = Animator(npc.model, "holding-right")
+            self.npcs.append(npc)
+            self.cups.append(box_instance(st.lo, st.hi, "#3fa9f5", "cup"))
+        self.station_things = self.npcs + self.cups
+
         scene.ground.pos[:] = (56.0, -0.02, 48.0)     # centre of the tiled town
         self.static = scene_props + self.things       # everything that never moves (culled by distance)
-        for inst in [scene.ground, self.runner] + self.static:
+        for inst in [scene.ground, self.runner] + self.static + self.station_things:
             self.renderer.upload(inst.model)
         boxes = [inst.aabb() for inst in self.static]
         self.centers = np.array([((lo + hi) / 2)[[0, 2]] for lo, hi in boxes])
@@ -137,6 +152,7 @@ class Game:
         self.feedback = Feedback(self.world, self.sound)
         self.feedback.shake_on = self.shake_on
         self.world.on_hit.append(self.viz.on_hit)
+        self.world.on_heal.append(self.on_heal)
         self.viz.active = None
         self.runner.pos[:] = self.world.pos
         self.runner.heading = heading_of(self.world.segment.dir)
@@ -149,7 +165,11 @@ class Game:
         """Called by the movement logic: play an animation clip on the character."""
         anim = self.runner.animator
         anim.speed = speed
-        anim.play(name, fade=fade, loop=loop)
+        anim.play(name, fade=self.blend.fade_for(fade), loop=loop)
+
+    def on_heal(self, e):
+        self.feedback.message, self.feedback.message_t = f"물을 받았다!  HP +{e['hp'] - e['hp_before']}", 1.2
+        self.sound.play("select")
 
     def start(self):
         if self.world.status == World.READY:
@@ -182,6 +202,10 @@ class Game:
         target = SLIDE_PITCH if w.runner.state == Runner.SLIDE else 0.0
         r.pitch += (target - r.pitch) * (1 - math.exp(-18.0 * dt))     # lie back while sliding
         r.animator.update(dt)
+        for npc in self.npcs:
+            npc.animator.update(dt)
+        if self.blend.visible:
+            self.blend.record(self.t, r.animator)
         low = r.pos.copy()
         low[1] *= 0.4                                                  # the camera follows jumps only a little
         self.cam.follow(low, dt, height=1.2)
@@ -205,7 +229,8 @@ class Game:
         d = np.linalg.norm(self.centers - self.runner.pos[[0, 2]], axis=1)
         blink = w.invulnerable > 0 and int(self.t * 12) % 2 == 0       # the runner blinks while invulnerable
         mover = [] if blink else [self.runner]
-        visible = [self.scene.ground] + mover + [inst for inst, x in zip(self.static, d) if x < CULL]
+        cups = [c for i, c in enumerate(self.cups) if i not in w.taken]
+        visible = [self.scene.ground] + mover + self.npcs + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
         casters = mover + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
         self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)
         self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles])
@@ -249,7 +274,9 @@ class Game:
             h.text(f"기록 {w.t:.1f} 초   남은 HP {w.hp // 2} / {MAX_HP // 2}   충돌 {w.hits}회", W / 2, H * 0.35 + 72, 26,
                    (1, 1, 1, 1), "center")
             h.text("R 또는 Space: 다시 시작", W / 2, H * 0.35 + 108, 20, (1, 1, 1, 0.8), "center")
-        h.text("B 충돌 박스   C 화면 흔들림 " + ("켬" if self.feedback.shake_on else "끔") + "   M 소리   R 다시 시작",
+        if self.blend.visible:
+            self.blend.draw(h, self.runner.animator, W - 330, 100)
+        h.text("B 충돌 박스   C 화면 흔들림 " + ("켬" if self.feedback.shake_on else "끔") + "   M 소리   N 애니메이션 블렌딩   R 다시 시작",
                24, H - 34, 18, (1, 1, 1, 0.7))
         h.end()
 
@@ -308,6 +335,10 @@ def main():
                 elif e.key == pygame.K_c:
                     game.feedback.toggle_shake()
                     game.shake_on = game.feedback.shake_on
+                elif e.key == pygame.K_n:
+                    game.blend.toggle()
+                elif e.key in (pygame.K_0, pygame.K_1, pygame.K_2, pygame.K_3):
+                    game.blend.set_option(e.key - pygame.K_0)
                 elif e.key == pygame.K_m:
                     game.sound.toggle_mute()
                 elif e.key == pygame.K_F12:

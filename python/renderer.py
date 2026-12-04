@@ -101,8 +101,9 @@ void main() { gl_Position = u_vp * vec4(a_pos, 1.0); }
 LINE_FS = """
 #version 330 core
 uniform vec3 u_color;
+uniform float u_alpha;
 out vec4 frag;
-void main() { frag = vec4(u_color, 1.0); }
+void main() { frag = vec4(u_color, u_alpha); }
 """
 
 
@@ -383,8 +384,9 @@ class Renderer:
         """Second camera: same scene from above, no fog, inside the current inset."""
         self._scene_pass(instances, view, proj, eye, 0.0)
 
-    def draw_shapes(self, verts, mode, view, proj, color, depth=False):
-        """Flat-colored triangles (GL_TRIANGLES) or lines (GL_LINES) in world space."""
+    def draw_shapes(self, verts, mode, view, proj, color, depth=False, alpha=1.0):
+        """Flat-colored triangles (GL_TRIANGLES) or lines (GL_LINES) in world space.
+        alpha < 1 blends the shape with what is behind it."""
         data = np.asarray(verts, np.float32).reshape(-1, 3)
         if not len(data):
             return
@@ -394,6 +396,10 @@ class Renderer:
         glUseProgram(self.lines.id)
         self.lines.mat4("u_vp", proj @ view)
         self.lines.vec3("u_color", color)
+        self.lines.f("u_alpha", alpha)
+        if alpha < 1.0:
+            glEnable(GL_BLEND)
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         glBindVertexArray(self.line_vao)
         glBindBuffer(GL_ARRAY_BUFFER, self.line_vbo)
         glBufferData(GL_ARRAY_BUFFER, data.nbytes, data, GL_STREAM_DRAW)
@@ -401,6 +407,7 @@ class Renderer:
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, None)
         glDrawArrays(mode, 0, len(data))
         glBindVertexArray(0)
+        glDisable(GL_BLEND)
         glEnable(GL_CULL_FACE)
         glEnable(GL_DEPTH_TEST)
 
@@ -418,6 +425,7 @@ class Renderer:
         glUseProgram(self.lines.id)
         self.lines.mat4("u_vp", proj @ view)
         self.lines.vec3("u_color", color)
+        self.lines.f("u_alpha", 1.0)
         glBindVertexArray(self.line_vao)
         glBindBuffer(GL_ARRAY_BUFFER, self.line_vbo)
         glBufferData(GL_ARRAY_BUFFER, data.nbytes, data, GL_STREAM_DRAW)

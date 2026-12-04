@@ -14,6 +14,7 @@ SHOW_TIME = 2.0
 RED = (1.0, 0.15, 0.15)
 DASH = 0.25                 # m
 GAP = 0.15                  # m
+SOLID_ALPHA = 0.5           # the solid box is half see-through, so the runner stays visible
 SOLID_GROW = 0.004          # m, only for drawing: keeps the solid box from z-fighting with the obstacle
 
 _EDGES = ((0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7))
@@ -84,7 +85,7 @@ class CollisionViz:
         shapes = self.shapes()
         if shapes:
             solid, dashed = shapes
-            renderer.draw_shapes(solid, GL_TRIANGLES, view, proj, RED, depth=True)
+            renderer.draw_shapes(solid, GL_TRIANGLES, view, proj, RED, depth=True, alpha=SOLID_ALPHA)
             renderer.draw_shapes(dashed, GL_LINES, view, proj, RED, depth=False)
             self.draw_calls += 2
         if self.show_all and obstacle_boxes:

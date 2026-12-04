@@ -8,6 +8,7 @@ kinds for which it does the wrong thing on purpose (a demo of the collisions).""
 import numpy as np
 
 import course
+from world import MAX_HP
 
 JUMP_LEAD = 0.464       # s: jump this long before the obstacle (the clear window of a full jump is centred there)
 SLIDE_LEAD = 0.30       # s: slide starts this long before the obstacle (a slide lasts 0.6 s)
@@ -23,8 +24,9 @@ def wall_side(ob):
 
 
 class Autopilot:
-    def __init__(self, jitter=0.0, mistakes=()):
+    def __init__(self, jitter=0.0, mistakes=(), drink=True):
         self.jitter = jitter
+        self.drink = drink                 # take the cup at a water station when HP is not full
         self.mistakes = set(mistakes)
 
     def next_obstacle(self, world):
@@ -36,6 +38,11 @@ class Autopilot:
     def keys(self, world):
         keys = dict(left=False, right=False, jump=False, down=False)
         ob = self.next_obstacle(world)
+        if self.drink and world.hp < MAX_HP:
+            st = next((s for i, s in enumerate(world.stations) if i not in world.taken and 0 < s.s - world.dist < 12.0), None)
+            if st and (ob is None or ob.s > st.s):        # a station comes first: take the cup
+                keys["right"] = world.lat < st.cup_lateral - 0.15
+                return keys
         if ob is None or ob.kind in self.mistakes:
             return keys
         r = world.runner

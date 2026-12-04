@@ -16,7 +16,7 @@ class FakeRenderer:
     def __init__(self):
         self.calls = []
 
-    def draw_shapes(self, verts, mode, view, proj, color, depth=False):
+    def draw_shapes(self, verts, mode, view, proj, color, depth=False, alpha=1.0):
         self.calls.append(("shapes", len(verts)))
 
     def draw_boxes(self, boxes, view, proj, color=None):

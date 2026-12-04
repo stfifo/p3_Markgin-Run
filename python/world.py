@@ -17,14 +17,18 @@ from runner import STAND_HEIGHT, Runner
 MAX_HP = 20                 # 10 hearts, 2 HP each (like Minecraft)
 HIT_DAMAGE = 2
 INVULNERABLE_TIME = 1.0     # s without damage after a hit
+HEAL = 4                    # HP from one cup of water (2 hearts)
 
 
 class World:
     READY, RUN, FINISHED, OVER = "READY", "RUN", "FINISHED", "OVER"
 
-    def __init__(self, start_s=0.0, set_clip=None, obstacles=course.OBSTACLES, margins=course.MARGINS):
+    def __init__(self, start_s=0.0, set_clip=None, obstacles=course.OBSTACLES, margins=course.MARGINS,
+                 stations=course.STATIONS):
         self.runner = Runner(set_clip=set_clip)
         self.obstacles, self.margins = obstacles, margins
+        self.stations = stations
+        self.taken = set()                            # indices of the cups already taken
         self.status = self.READY
         self.t = 0.0                                  # race time (s)
         self.k, forward = course.locate(start_s)      # index of the segment the runner is on
@@ -38,6 +42,7 @@ class World:
         self.events = []
         self.on_hit = []                              # observers: f(event)
         self.on_state = []                            # observers: f(status)
+        self.on_heal = []                             # observers: f(event)
 
     # -- helpers -----------------------------------------------------------
     @property
@@ -84,6 +89,7 @@ class World:
         self.pos = seg.point(f, self.lat)
         self.dist = max(self.dist, seg.s0 + f)
         self.check_collision()
+        self.check_water()
         if self.status == self.RUN and f >= seg.length:
             if self.k < len(course.SEGMENTS) - 1:
                 self.k += 1                           # round the corner (the world position stays)
@@ -101,6 +107,16 @@ class World:
         found = collision3d.find_hit(plo, phi, near, self.margins)
         if found:
             self.register_hit(*found)
+
+    def check_water(self):
+        plo, phi = self.player_box()
+        for i, st in enumerate(self.stations):
+            if i not in self.taken and abs(st.s - self.dist) < 4.0 and collision3d.overlaps(plo, phi, st.lo, st.hi):
+                self.taken.add(i)
+                before, self.hp = self.hp, min(MAX_HP, self.hp + HEAL)
+                e = self.log("heal", station=i, hp_before=before, hp=self.hp, pos=self.pos.copy())
+                for f in self.on_heal:
+                    f(e)
 
     def register_hit(self, ob, lo, hi):
         """An overlap with an obstacle. It costs HP once per INVULNERABLE_TIME."""

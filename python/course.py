@@ -125,3 +125,37 @@ def build_obstacles():
 
 
 OBSTACLES = build_obstacles()
+
+
+class Station:
+    """A water station at the end of a section: a worker stands beside the lane and holds
+    out a cup of water at the lane edge. Running through the cup heals (world.py)."""
+
+    def __init__(self, s):
+        self.s = s
+        self.seg = locate(s)[0]
+        seg = SEGMENTS[self.seg]
+        forward = locate(s)[1]
+        self.npc_pos = seg.point(forward, LANE_HALF + 1.0)           # beside the lane, on the runner's right
+        self.npc_dir = -seg.dir                                        # faces the runners coming
+        self.cup_lateral = LANE_HALF - 0.55
+        self.lo, self.hi = oriented_box(seg, forward, self.cup_lateral, 0.5, 0.25, 0.8, 1.3)
+
+    @property
+    def center(self):
+        return (self.lo + self.hi) / 2
+
+
+def build_stations():
+    """One station at the end of section 1 and one at the end of section 2: the free spot
+    near the section border (at least 4 m from every obstacle and 8 m from every turn)."""
+    out = []
+    for k in (1, 2):
+        border = SECTION_LENGTH * k
+        free = [s for s in np.arange(border - 30.0, border - 2.0, 0.5)
+                if all(abs(s - o.s) >= 4.0 for o in OBSTACLES) and all(abs(s - c) >= 8.0 for c in CORNERS)]
+        out.append(Station(max(free)))                                 # as close to the end as possible
+    return out
+
+
+STATIONS = build_stations()
