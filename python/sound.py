@@ -99,7 +99,22 @@ class Sound:
             w.setframerate(sr)
             w.writeframes(pcm.tobytes())
 
+    def start_music(self, name, volume=0.3):
+        """Loop a background music file from assets/sounds on its own channel (channel 0 is kept for it)."""
+        self.music_volume = volume
+        self.music_channel = None
+        if not self.ok:
+            return
+        pygame.mixer.set_reserved(1)
+        self.music_channel = pygame.mixer.Channel(0)
+        self.music = pygame.mixer.Sound(os.path.join(SOUNDS, name))
+        self.music_channel.play(self.music, loops=-1)
+        self.music_channel.set_volume(0.0 if self.muted else volume)
+
     def toggle_mute(self):
         self.muted = not self.muted
         if self.ok and self.muted:
-            pygame.mixer.stop()
+            for i in range(1, pygame.mixer.get_num_channels()):      # stop the effects (channel 0 is the music)
+                pygame.mixer.Channel(i).stop()
+        if self.ok and getattr(self, "music_channel", None) is not None:
+            self.music_channel.set_volume(0.0 if self.muted else self.music_volume)

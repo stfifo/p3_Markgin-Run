@@ -95,6 +95,7 @@ class Game:
         self.renderer.set_environment(scene.sun)
         self.hud = Hud(W, H)
         self.sound = Sound()
+        self.sound.start_music("bgm.wav", 0.3)               # 8-bit style loop made by tools/make_bgm.py
         self.viz = CollisionViz()
         self.blend = BlendControl()
 
