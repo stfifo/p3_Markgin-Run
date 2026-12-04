@@ -343,6 +343,7 @@ def main():
     shot = os.environ.get("CG_SHOT")
     shot_sec = float(os.environ.get("CG_SHOT_SEC", "1.0"))
     game.viz.show_all = bool(os.environ.get("CG_BOXES"))       # B key from the start
+    game.blend.visible = bool(os.environ.get("CG_PANEL"))      # N key from the start
     if os.environ.get("CG_AUTO"):                 # the autopilot plays (CG_MISTAKE=wall,bar makes it fail those kinds)
         game.autopilot = Autopilot(mistakes=[m for m in os.environ.get("CG_MISTAKE", "").split(",") if m])
     fixed_step = bool(shot)
