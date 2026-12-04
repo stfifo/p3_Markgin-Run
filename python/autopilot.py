@@ -24,10 +24,11 @@ def wall_side(ob):
 
 
 class Autopilot:
-    def __init__(self, jitter=0.0, mistakes=(), drink=True):
+    def __init__(self, jitter=0.0, mistakes=(), drink=True, fail_at=()):
         self.jitter = jitter
         self.drink = drink                 # take the cup at a water station when HP is not full
         self.mistakes = set(mistakes)
+        self.fail_at = set(fail_at)         # indices (in course.OBSTACLES) of single obstacles it fails on purpose
 
     def next_obstacle(self, world):
         for ob in world.obstacles:
@@ -43,7 +44,7 @@ class Autopilot:
             if st and (ob is None or ob.s > st.s):        # a station comes first: take the cup
                 keys["right"] = world.lat < st.cup_lateral - 0.15
                 return keys
-        if ob is None or ob.kind in self.mistakes:
+        if ob is None or ob.kind in self.mistakes or world.obstacles.index(ob) in self.fail_at:
             return keys
         r = world.runner
         v = max(r.forward_speed, 0.1)

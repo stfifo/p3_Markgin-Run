@@ -27,7 +27,7 @@ from actors import heading_of, turn_toward
 from boxmodel import BoxModel
 from camera import FollowCamera, look_at, rotate_y, scale, translate
 from gltf import Animator
-from main import H, W, screenshot, setup_window
+from main import H, W, read_frame, screenshot, setup_window
 from physics import make_collider
 from renderer import Renderer
 from animhud import BlendControl
@@ -153,6 +153,9 @@ class Game:
         self.feedback.shake_on = self.shake_on
         self.world.on_hit.append(self.viz.on_hit)
         self.world.on_heal.append(self.on_heal)
+        self.world.runner.on_jump.append(lambda r: self.sound.play("throw", self.runner.pos, 0.6))
+        self.world.runner.on_land.append(lambda r: self.sound.play("bounce", self.runner.pos, 0.5))
+        self.step_t = 0.0
         self.viz.active = None
         self.runner.pos[:] = self.world.pos
         self.runner.heading = heading_of(self.world.segment.dir)
@@ -194,6 +197,11 @@ class Game:
             w.update(dt, left=keys[pygame.K_LEFT], right=keys[pygame.K_RIGHT],
                      jump=keys[pygame.K_UP], down=keys[pygame.K_DOWN])
         self.t += dt
+        if w.status == World.RUN and w.runner.state == Runner.RUN:      # footsteps: two per stride
+            self.step_t += dt * w.runner.forward_speed / 5.0
+            if self.step_t >= 0.25:
+                self.step_t = 0.0
+                self.sound.play("step_hard", w.pos, 0.8)
         r.pos[:] = w.pos
         r.pos[1] = w.runner.y                                          # height above the road
         r.heading = turn_toward(r.heading, heading_of(w.segment.dir), 10.0, dt)
@@ -275,7 +283,7 @@ class Game:
                    (1, 1, 1, 1), "center")
             h.text("R 또는 Space: 다시 시작", W / 2, H * 0.35 + 108, 20, (1, 1, 1, 0.8), "center")
         if self.blend.visible:
-            self.blend.draw(h, self.runner.animator, W - 330, 100)
+            self.blend.draw(h, self.runner.animator, W - 360, 100)
         h.text("B 충돌 박스   C 화면 흔들림 " + ("켬" if self.feedback.shake_on else "끔") + "   M 소리   N 애니메이션 블렌딩   R 다시 시작",
                24, H - 34, 18, (1, 1, 1, 0.7))
         h.end()
@@ -295,13 +303,46 @@ class Game:
                 f.write(json.dumps({"t": round(t, 4), "type": "feedback", "kind": kind}) + "\n")
 
 
+def handle_key(game, key):
+    """One key press of the game (also used by the demo script). True if it was a game key."""
+    if key == pygame.K_SPACE:
+        game.start()
+    elif key == pygame.K_r:
+        game.reset()
+    elif key == pygame.K_b:
+        game.viz.show_all = not game.viz.show_all
+    elif key == pygame.K_c:
+        game.feedback.toggle_shake()
+        game.shake_on = game.feedback.shake_on
+    elif key == pygame.K_n:
+        game.blend.toggle()
+    elif key in (pygame.K_0, pygame.K_1, pygame.K_2, pygame.K_3):
+        game.blend.set_option(key - pygame.K_0)
+    elif key == pygame.K_m:
+        game.sound.toggle_mute()
+    else:
+        return False
+    return True
+
+
+# the demo video (CG_AUTO=demo): the autopilot fails these obstacles on purpose (indices in course.OBSTACLES)
+DEMO_FAILS = {3, 6, 12, 15, 22, 24}
+# and these keys are pressed at these times (s): animation panel with other cross-fade times, then all obstacle boxes
+DEMO_KEYS = [(2, pygame.K_n), (2, pygame.K_3), (9, pygame.K_1), (15, pygame.K_2), (21, pygame.K_0), (25, pygame.K_n),
+             (44, pygame.K_b), (56, pygame.K_b)]
+
+
 def main():
     setup_window()
     game = Game()
     shot = os.environ.get("CG_SHOT")
     shot_sec = float(os.environ.get("CG_SHOT_SEC", "1.0"))
-    if os.environ.get("CG_AUTO"):                 # demo: the autopilot plays (CG_MISTAKE=wall,bar makes it fail those)
-        game.autopilot = Autopilot(mistakes=[m for m in os.environ.get("CG_MISTAKE", "").split(",") if m])
+    demo_keys = []
+    if os.environ.get("CG_AUTO"):                 # the autopilot plays (CG_MISTAKE=wall,bar makes it fail those kinds)
+        demo = os.environ["CG_AUTO"] == "demo"
+        game.autopilot = Autopilot(mistakes=[m for m in os.environ.get("CG_MISTAKE", "").split(",") if m],
+                                   fail_at=DEMO_FAILS if demo else ())
+        demo_keys = list(DEMO_KEYS) if demo else []
     rec = None
     if os.environ.get("CG_REC"):                  # pipe frames to ffmpeg (30 fps H.264)
         rec = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -326,23 +367,12 @@ def main():
             if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
                 running = False
             elif e.type == pygame.KEYDOWN:
-                if e.key == pygame.K_SPACE:
-                    game.start()
-                elif e.key == pygame.K_r:
-                    game.reset()
-                elif e.key == pygame.K_b:
-                    game.viz.show_all = not game.viz.show_all
-                elif e.key == pygame.K_c:
-                    game.feedback.toggle_shake()
-                    game.shake_on = game.feedback.shake_on
-                elif e.key == pygame.K_n:
-                    game.blend.toggle()
-                elif e.key in (pygame.K_0, pygame.K_1, pygame.K_2, pygame.K_3):
-                    game.blend.set_option(e.key - pygame.K_0)
-                elif e.key == pygame.K_m:
-                    game.sound.toggle_mute()
+                if handle_key(game, e.key):
+                    pass
                 elif e.key == pygame.K_F12:
                     screenshot(f"shot_{time.strftime('%H%M%S')}.png")
+        while demo_keys and sim_t >= demo_keys[0][0]:
+            handle_key(game, demo_keys.pop(0)[1])
         game.update(dt, pygame.key.get_pressed())
         game.draw()
         if shot and sim_t >= shot_sec:
