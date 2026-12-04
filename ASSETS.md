@@ -93,5 +93,7 @@ P3 작품(`python/marathon.py`)에 새로 내려받은 에셋은 없습니다. �
 | 시작, 물 받기 소리 | `select_0.wav` | CC0 |
 | 장애물, 급수 컵, 선 | 코드로 만든 색 박스(`python/boxmodel.py`). 외부 에셋 없음 | - |
 | 배경음악 | `assets/sounds/bgm.wav`. 직접 작곡한 8비트 풍 16마디 곡(150 BPM, 25.6초 반복)을 `tools/make_bgm.py`가 사각파, 삼각파, 노이즈로 합성함. 어떤 게임의 곡도 가져오지 않음 | 직접 만든 소리 (CC0로 사용 가능) |
+| 결승 팡파르 | `assets/sounds/fanfare.wav`. 3초짜리 승리 효과음을 `tools/make_bgm.py`가 사각파로 합성함 | 직접 만든 소리 (CC0로 사용 가능) |
+| 결승 색종이, 불꽃놀이 | 코드로 그린 색 사각형 파티클(`python/effects.py`). 외부 에셋 없음 | - |
 | HUD 하트 | 코드에서 만든 7 × 6 픽셀 이미지. 외부 에셋 없음 | - |
 | HUD 글꼴 | 실행하는 컴퓨터의 시스템 글꼴(macOS AppleSDGothicNeo 등)을 불러 씀. 저장소에 글꼴 파일을 넣지 않음 | 각 운영체제 라이선스 |

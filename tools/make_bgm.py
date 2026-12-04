@@ -1,4 +1,4 @@
-"""Makes assets/sounds/bgm.wav: an original 8-bit style loop (square-wave lead, triangle bass, noise hi-hat).
+"""Makes assets/sounds/bgm.wav and fanfare.wav (finish jingle): an original 8-bit style loop (square-wave lead, triangle bass, noise hi-hat).
 
 The tune is composed here, it is not taken from any game. 16 bars of 4/4 at 150 BPM (25.6 s),
 in C major with the chords C G Am F. Run:  python tools/make_bgm.py   (needs numpy only)
@@ -89,5 +89,33 @@ def main():
     print("saved", path, f"{len(pcm) / SR:.1f} s")
 
 
+
+
+def fanfare(path):
+    """assets/sounds/fanfare.wav: a short victory jingle (rising arpeggio, then a held chord) for the finish line."""
+    notes = [("C5", 0.0, 0.14), ("E5", 0.14, 0.14), ("G5", 0.28, 0.14), ("C6", 0.42, 0.14), ("G5", 0.56, 0.14), ("C6", 0.70, 0.30)]
+    out = np.zeros(int(3.0 * SR))
+    for name, start, dur in notes:
+        n, s = int(dur * SR), int(start * SR)
+        out[s:s + n] += 0.35 * square(hz(midi(name)), n, 0.5) * envelope(n, decay_to=0.8)
+    s = int(1.0 * SR)                                          # the held C major chord with a little shimmer
+    n = int(1.8 * SR)
+    for name in ("C5", "E5", "G5", "C6"):
+        out[s:s + n] += 0.17 * square(hz(midi(name)), n, 0.25) * envelope(n, release=0.5, decay_to=0.5)
+    out[s:s + n] += 0.25 * triangle(hz(midi("C3")), n) * envelope(n, release=0.5, decay_to=0.7)
+    for k in range(8):                                         # sparkles
+        n2, s2 = int(0.09 * SR), int((1.05 + 0.1 * k) * SR)
+        out[s2:s2 + n2] += 0.12 * square(hz(midi("C7")) * (1 + 0.12 * (k % 3)), n2, 0.5) * np.linspace(1, 0, n2)
+    out /= np.max(np.abs(out)) / 0.6
+    pcm = (np.clip(out, -1, 1) * 32767).astype(np.int16)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+    print("saved", path, f"{len(pcm) / SR:.1f} s")
+
+
 if __name__ == "__main__":
     main()
+    fanfare(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "sounds", "fanfare.wav"))

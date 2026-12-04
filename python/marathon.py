@@ -20,6 +20,7 @@ import OpenGL
 OpenGL.ERROR_CHECKING = False
 import numpy as np
 import pygame
+from OpenGL.GL import GL_TRIANGLES
 
 import course
 import npc
@@ -32,6 +33,7 @@ from physics import make_collider
 from renderer import Renderer
 from animhud import BlendControl
 from autopilot import Autopilot
+from effects import PALETTE, Celebration
 from feedback import Feedback
 from hud import Hud, project
 from runner import Runner
@@ -97,6 +99,8 @@ class Game:
         self.sound = Sound()
         self.sound.start_music("bgm.wav", 0.3)               # 8-bit style loop made by tools/make_bgm.py
         self.viz = CollisionViz()
+        self.fx = Celebration()                       # confetti and fireworks at the finish
+        self.orbit = 0.0                              # camera turns around the runner after the finish
         self.blend = BlendControl()
 
         self.runner = scene.make(scene.data["player"])
@@ -168,6 +172,9 @@ class Game:
         self.feedback.shake_on = self.shake_on
         self.world.on_hit.append(self.viz.on_hit)
         self.world.on_heal.append(self.on_heal)
+        self.world.on_state.append(self.on_state)
+        self.fx.clear()
+        self.orbit = 0.0
         self.world.runner.on_jump.append(lambda r: self.sound.play("throw", self.runner.pos, 0.6))
         self.world.runner.on_land.append(lambda r: self.sound.play("bounce", self.runner.pos, 0.5))
         self.step_t = 0.0
@@ -184,6 +191,11 @@ class Game:
         anim = self.runner.animator
         anim.speed = speed
         anim.play(name, fade=self.blend.fade_for(fade), loop=loop)
+
+    def on_state(self, status):
+        if status == World.FINISHED:                  # the finish line: fanfare, confetti, fireworks, camera turn
+            self.sound.play("finish")
+            self.fx.start(self.world.pos)
 
     def on_heal(self, e):
         self.feedback.message, self.feedback.message_t = f"물을 받았다!  HP +{e['hp'] - e['hp_before']}", 1.2
@@ -220,7 +232,10 @@ class Game:
         r.pos[:] = w.pos
         r.pos[1] = w.runner.y                                          # height above the road
         r.heading = turn_toward(r.heading, heading_of(w.segment.dir), 10.0, dt)
-        diff = (self._camera_yaw() - self.cam.yaw + math.pi) % (2 * math.pi) - math.pi
+        if w.status == World.FINISHED:
+            self.orbit += 0.45 * dt                                      # a slow victory turn around the runner
+        self.fx.update(dt, self.cam.forward_xz())
+        diff = (self._camera_yaw() + self.orbit - self.cam.yaw + math.pi) % (2 * math.pi) - math.pi
         self.cam.yaw += diff * (1 - math.exp(-4.0 * dt))               # the camera turns with the route
         target = SLIDE_PITCH if w.runner.state == Runner.SLIDE else 0.0
         r.pitch += (target - r.pitch) * (1 - math.exp(-18.0 * dt))     # lie back while sliding
@@ -261,6 +276,10 @@ class Game:
         visible = [self.scene.ground] + mover + self.npcs + crossing + cups + [inst for inst, x in zip(self.static, d) if x < CULL]
         casters = mover + crossing + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
         self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)
+        if self.fx.active:
+            right = np.array([math.cos(self.cam.yaw), 0.0, -math.sin(self.cam.yaw)])
+            for c, tris in self.fx.billboards(right, np.array([0.0, 1.0, 0.0])).items():
+                self.renderer.draw_shapes(tris, GL_TRIANGLES, view, proj, PALETTE[c], depth=True)
         self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles], w.player_box())
         self.draw_hud(view, proj)
 
@@ -273,7 +292,7 @@ class Game:
         seg = w.segment
         left = seg.length - float(np.dot(w.pos - seg.start, seg.dir))
         turn = course.turn_at(w.k)
-        corner = "결승까지 %.0f m" % (course.LENGTH - w.dist) if turn is None else \
+        corner = "결승까지 %.0f m" % max(0.0, course.LENGTH - w.dist) if turn is None else \
             "다음 코너 %s %s  %.0f m" % ("→" if turn > 0 else "←", "오른쪽" if turn > 0 else "왼쪽", max(0.0, left))
         h.text(corner, W / 2, 66, 20, (1, 0.95, 0.6, 1), "center")
         bar_w, bx, by = 360, W / 2 - 180, 52
@@ -304,7 +323,12 @@ class Game:
             h.text(f"{w.dist:.0f} m 지점   R 또는 Space: 다시 시작", W / 2, H * 0.35 + 72, 24, (1, 1, 1, 1), "center")
         elif w.status == World.FINISHED:
             h.rect(0, H * 0.33, W, 150, (0, 0, 0, 0.55))
-            h.text("결승!", W / 2, H * 0.35, 56, (1, 0.9, 0.4, 1), "center")
+            hue = ((self.fx.t or 0.0) * 0.8) % 1.0                     # the title cycles through the rainbow
+            r, g, b = (abs((hue * 6 + k) % 6 - 3) - 1 for k in (3, 2, 4))
+            h.text("결승!", W / 2, H * 0.35, 64, (min(1, max(0, r)) * 0.6 + 0.4, min(1, max(0, g)) * 0.6 + 0.4,
+                                                    min(1, max(0, b)) * 0.6 + 0.4, 1), "center")
+            if self.fx.t is not None and self.fx.t < 0.5:                # a white flash at the line
+                h.rect(0, 0, W, H, (1, 1, 1, 0.6 * (1 - self.fx.t / 0.5)))
             h.text(f"기록 {w.t:.1f} 초   남은 HP {w.hp // 2} / {MAX_HP // 2}   충돌 {w.hits}회", W / 2, H * 0.35 + 72, 26,
                    (1, 1, 1, 1), "center")
             h.text("R 또는 Space: 다시 시작", W / 2, H * 0.35 + 108, 20, (1, 1, 1, 0.8), "center")
