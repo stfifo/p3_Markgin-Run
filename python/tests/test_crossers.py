@@ -43,6 +43,7 @@ class Layout(unittest.TestCase):
 
     def test_sizes_and_speeds(self):
         car, dogs = crossers("car")[0], crossers("dogs")[0]
+        self.assertGreaterEqual(car.speed, 10.0)                  # cars are fast
         self.assertGreater(car.speed, dogs.speed)
         self.assertGreater(car.span, dogs.span)
         self.assertGreater(car.height, 1.6)                       # jump (1.5 m) and slide cannot clear a car

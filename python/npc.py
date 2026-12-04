@@ -94,7 +94,7 @@ class NpcRunner(Crosser):
 
 
 class Car(Crosser):
-    """A car drives across the lane, fast (about 7 m/s). 1.9 m tall: jump and slide do not help."""
+    """A car drives across the lane, fast (about 11 m/s). 1.9 m tall: jump and slide do not help."""
     kind = "car"
     wide = True
     depth, span, height = 2.1, 3.85, 1.9
@@ -121,7 +121,7 @@ class DogPack(Crosser):
 # away from corners and water stations, and after the first wall (it decides the safe side)
 # (s, speed in m/s)
 SPECS = ((121.0, 2.0), (303.0, 2.0), (345.0, 2.5), (401.0, 3.0), (443.0, 3.0), (457.0, 3.0), (513.0, 3.0))   # runners: 1 / 2 / 4 per section
-CAR_SPECS = ((191.0, 7.0, "car-kit/taxi.glb"), (387.0, 7.0, "car-kit/delivery.glb"))   # section 2 x1, section 3 x1
+CAR_SPECS = ((191.0, 11.0, "car-kit/taxi.glb"), (387.0, 11.0, "car-kit/delivery.glb"))   # section 2 x1, section 3 x1
 PACK_SPECS = ((149.0, 3.5), (233.0, 3.5), (429.0, 4.0), (499.0, 4.0))      # section 1 x1, section 2 x1, section 3 x2
 
 
