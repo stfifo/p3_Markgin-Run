@@ -352,6 +352,7 @@ def handle_key(game, key):
 
 def main():
     setup_window()
+    pygame.key.stop_text_input()          # no text input: a Korean (or other) input method must not swallow the letter keys
     game = Game()
     shot = os.environ.get("CG_SHOT")
     shot_sec = float(os.environ.get("CG_SHOT_SEC", "1.0"))
