@@ -6,11 +6,14 @@ Controls
   Left / Right   move sideways (hold to speed up, let go to slow down)
   Up             jump (tap = small hop, hold = high jump; also steerable in the air)
   Down           slide
-  Space          start        Esc   quit        F12   screenshot
+  Space          start        R   restart        Esc   quit        F12   screenshot
+  B  show all obstacle boxes    C  screen shake on/off    M  mute
 The runner moves forward by itself along the winding course (see course.py).
 """
+import json
 import math
 import os
+import subprocess
 import time
 
 import OpenGL
@@ -21,11 +24,17 @@ import pygame
 import course
 from actors import heading_of, turn_toward
 from boxmodel import BoxModel
-from camera import FollowCamera, rotate_y, scale, translate
+from camera import FollowCamera, look_at, rotate_y, scale, translate
 from main import H, W, screenshot, setup_window
 from physics import make_collider
 from renderer import Renderer
+from autopilot import Autopilot
+from feedback import Feedback
+from hud import Hud, project
 from runner import Runner
+from sound import Sound
+from viz import CollisionViz
+from world import MAX_HP, World
 from scene import ROOT, Instance, Scene, srgb_hex_to_linear
 
 
@@ -81,17 +90,12 @@ class Game:
         self.scene = scene = Scene(os.path.join(ROOT, "town.json"))   # Starter Pack town tiled 2 x 2
         self.renderer = Renderer(W, H)
         self.renderer.set_environment(scene.sun)
+        self.hud = Hud(W, H)
+        self.sound = Sound()
+        self.viz = CollisionViz()
 
         self.runner = scene.make(scene.data["player"])
         self.runner.__class__ = TiltedInstance
-        self.logic = Runner(set_clip=self._set_clip)    # movement rules, no OpenGL (runner.py)
-        self.k = 0                                    # index of the segment the runner is on
-        self.dist = 0.0                               # distance run along the route (m)
-        start = float(os.environ.get("CG_S", 0.0))    # development: start further along the course
-        self.k, forward = course.locate(start)
-        self.runner.pos[:] = course.SEGMENTS[self.k].point(forward)
-        self.dist = start
-        self.runner.heading = heading_of(course.SEGMENTS[self.k].dir)
 
         self.removed = [p for p in scene.props if blocks_lane(p)]       # cars parked in the lane
         scene_props = [p for p in scene.props if p not in self.removed]
@@ -121,11 +125,25 @@ class Game:
         boxes = [inst.aabb() for inst in self.static]
         self.centers = np.array([((lo + hi) / 2)[[0, 2]] for lo, hi in boxes])
 
-        self.cam = FollowCamera(yaw=self._camera_yaw(), pitch=0.30, dist=8.0)
+        self.cam = FollowCamera(yaw=0.0, pitch=0.30, dist=8.0)
+        self.autopilot = None                         # an Autopilot plays by itself (demo video, fps test)
+        self.start_s = float(os.environ.get("CG_S", 0.0))   # development: start further along the course
+        self.shake_on = True
+        self.reset()
+
+    def reset(self):
+        """A new run (R key). Keeps the C setting."""
+        self.world = World(self.start_s, set_clip=self._set_clip)
+        self.feedback = Feedback(self.world, self.sound)
+        self.feedback.shake_on = self.shake_on
+        self.world.on_hit.append(self.viz.on_hit)
+        self.viz.active = None
+        self.runner.pos[:] = self.world.pos
+        self.runner.heading = heading_of(self.world.segment.dir)
+        self.runner.pitch = 0.0
+        self.cam.yaw = self._camera_yaw()
         self.cam.target = self.runner.pos + (0, 1.2, 0)
-        self.running = False
-        self.finished = False
-        self.t = 0.0                                  # race time (simulation seconds)
+        self.t = 0.0
 
     def _set_clip(self, name, fade=0.2, loop=True, speed=1.0):
         """Called by the movement logic: play an animation clip on the character."""
@@ -134,57 +152,120 @@ class Game:
         anim.play(name, fade=fade, loop=loop)
 
     def start(self):
-        if not self.running and not self.finished:
-            self.running = True
-            self.logic.start()
+        if self.world.status == World.READY:
+            self.world.start()
+            self.sound.play("select")
+        elif self.world.status in (World.FINISHED, World.OVER):
+            self.reset()
 
     @staticmethod
     def _camera_yaw_of(direction):
         return math.atan2(-direction[0], -direction[2])      # camera looks along `direction`
 
     def _camera_yaw(self):
-        return self._camera_yaw_of(course.SEGMENTS[self.k].dir)
+        return self._camera_yaw_of(self.world.segment.dir)
 
     # -- frame -------------------------------------------------------------
     def update(self, dt, keys):
-        r, logic = self.runner, self.logic
-        seg = course.SEGMENTS[self.k]
-        if self.running:
-            self.t += dt
-            forward, sideways = logic.update(dt, left=keys[pygame.K_LEFT], right=keys[pygame.K_RIGHT],
-                                             jump=keys[pygame.K_UP], down=keys[pygame.K_DOWN])
-            r.pos += seg.dir * forward + seg.right * sideways
-            f = float(np.dot(r.pos - seg.start, seg.dir))
-            lat = float(np.dot(r.pos - seg.start, seg.right))
-            clamped = max(-course.LATERAL_LIMIT, min(course.LATERAL_LIMIT, lat))
-            if clamped != lat:
-                logic.hit_side_wall()                                  # pressed against the lane edge
-            r.pos[:] = seg.point(f, clamped)
-            r.pos[1] = logic.y                                         # height above the road
-            self.dist = max(self.dist, seg.s0 + f)
-            if f >= seg.length:
-                if self.k < len(course.SEGMENTS) - 1:
-                    self.k += 1                                        # round the corner
-                else:
-                    self.running, self.finished = False, True
-                    logic.finish()
-        seg = course.SEGMENTS[self.k]
-        r.heading = turn_toward(r.heading, heading_of(seg.dir), 10.0, dt)
+        w, r = self.world, self.runner
+        if self.autopilot:
+            w.update(dt, **self.autopilot.keys(w))
+        else:
+            w.update(dt, left=keys[pygame.K_LEFT], right=keys[pygame.K_RIGHT],
+                     jump=keys[pygame.K_UP], down=keys[pygame.K_DOWN])
+        self.t += dt
+        r.pos[:] = w.pos
+        r.pos[1] = w.runner.y                                          # height above the road
+        r.heading = turn_toward(r.heading, heading_of(w.segment.dir), 10.0, dt)
         diff = (self._camera_yaw() - self.cam.yaw + math.pi) % (2 * math.pi) - math.pi
         self.cam.yaw += diff * (1 - math.exp(-4.0 * dt))               # the camera turns with the route
-        target = SLIDE_PITCH if logic.state == Runner.SLIDE else 0.0
+        target = SLIDE_PITCH if w.runner.state == Runner.SLIDE else 0.0
         r.pitch += (target - r.pitch) * (1 - math.exp(-18.0 * dt))     # lie back while sliding
         r.animator.update(dt)
         low = r.pos.copy()
         low[1] *= 0.4                                                  # the camera follows jumps only a little
         self.cam.follow(low, dt, height=1.2)
+        self.viz.update(dt)
+        self.feedback.update(dt)
+        c = math.cos(self.cam.yaw), -math.sin(self.cam.yaw)
+        self.sound.listener(self.cam.eye, (c[0], 0.0, c[1]))
+
+    def view(self):
+        """Camera view with the (optional) hit shake: the camera slides sideways and up and down."""
+        dx, dy = self.feedback.shake_offset(self.t)
+        if dx == 0.0 and dy == 0.0:
+            return self.cam.view()
+        c = math.cos(self.cam.yaw), -math.sin(self.cam.yaw)
+        off = np.array([c[0] * dx, dy, c[1] * dx])
+        return look_at(self.cam.eye + off, self.cam.target + off)
 
     def draw(self):
-        view, proj = self.cam.view(), self.cam.proj(W / H)
+        view, proj = self.view(), self.cam.proj(W / H)
+        w = self.world
         d = np.linalg.norm(self.centers - self.runner.pos[[0, 2]], axis=1)
-        visible = [self.scene.ground, self.runner] + [inst for inst, x in zip(self.static, d) if x < CULL]
-        casters = [self.runner] + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
+        blink = w.invulnerable > 0 and int(self.t * 12) % 2 == 0       # the runner blinks while invulnerable
+        mover = [] if blink else [self.runner]
+        visible = [self.scene.ground] + mover + [inst for inst, x in zip(self.static, d) if x < CULL]
+        casters = mover + [inst for inst, x in zip(self.static, d) if x < SHADOW_CULL]
         self.renderer.render(visible, view, proj, self.cam.eye, self.runner.pos, shadow_instances=casters)
+        self.viz.draw(self.renderer, view, proj, [(ob.lo, ob.hi) for ob in self.obstacles])
+        self.draw_hud(view, proj)
+
+    def draw_hud(self, view, proj):
+        h, w = self.hud, self.world
+        h.begin()
+        h.hearts(w.hp, MAX_HP, 24, 20)
+        sec = w.section
+        h.text(f"구간 {sec + 1} / 3   충돌 margin {w.margin:.2f} m", W / 2, 18, 24, (1, 1, 1, 1), "center")
+        bar_w, bx, by = 360, W / 2 - 180, 52
+        h.rect(bx, by, bar_w, 8, (0, 0, 0, 0.45))
+        h.rect(bx, by, bar_w * min(1.0, w.dist / course.LENGTH), 8, (0.95, 0.77, 0.25, 1))
+        for k in (1, 2):
+            h.rect(bx + bar_w * k / 3 - 1, by - 3, 2, 14, (1, 1, 1, 0.9))
+        h.text(f"{w.t:5.1f} 초", W - 24, 18, 26, (1, 1, 1, 1), "right")
+        h.text(f"{min(w.dist, course.LENGTH):.0f} / {course.LENGTH:.0f} m", W - 24, 50, 20, (1, 1, 1, 0.85), "right")
+        if self.feedback.hit_flash > 0:
+            h.rect(0, 0, W, H, (1, 0.1, 0.1, 0.35 * self.feedback.hit_flash / 0.25))
+        if self.feedback.message_t > 0:
+            h.text(self.feedback.message, W / 2, H * 0.2, 40, (1, 0.35, 0.3, min(1.0, self.feedback.message_t * 3)), "center")
+        label = self.viz.label()
+        if label:
+            p = project(self.viz.label_anchor() + (0, 0.25, 0), view, proj, W, H)
+            if p:
+                h.text(label, p[0], p[1] - 30, 22, (1, 0.3, 0.3, 1), "center")
+        if w.status == World.READY:
+            h.rect(0, H * 0.28, W, 190, (0, 0, 0, 0.45))
+            h.text("장애물 마라톤", W / 2, H * 0.30, 56, (1, 1, 1, 1), "center")
+            h.text("Space: 시작     ← → : 피하기     ↑ : 점프 (꾹 누르면 높게)     ↓ : 슬라이드", W / 2, H * 0.30 + 84, 24,
+                   (1, 1, 1, 1), "center")
+            h.text("허들은 점프, 낮은 바는 슬라이드, 벽은 옆으로 피하세요", W / 2, H * 0.30 + 122, 22, (1, 0.9, 0.6, 1), "center")
+        elif w.status == World.OVER:
+            h.rect(0, H * 0.33, W, 130, (0, 0, 0, 0.55))
+            h.text("게임 오버", W / 2, H * 0.35, 56, (1, 0.4, 0.35, 1), "center")
+            h.text(f"{w.dist:.0f} m 지점   R 또는 Space: 다시 시작", W / 2, H * 0.35 + 72, 24, (1, 1, 1, 1), "center")
+        elif w.status == World.FINISHED:
+            h.rect(0, H * 0.33, W, 150, (0, 0, 0, 0.55))
+            h.text("결승!", W / 2, H * 0.35, 56, (1, 0.9, 0.4, 1), "center")
+            h.text(f"기록 {w.t:.1f} 초   남은 HP {w.hp // 2} / {MAX_HP // 2}   충돌 {w.hits}회", W / 2, H * 0.35 + 72, 26,
+                   (1, 1, 1, 1), "center")
+            h.text("R 또는 Space: 다시 시작", W / 2, H * 0.35 + 108, 20, (1, 1, 1, 0.8), "center")
+        h.text("B 충돌 박스   C 화면 흔들림 " + ("켬" if self.feedback.shake_on else "끔") + "   M 소리   R 다시 시작",
+               24, H - 34, 18, (1, 1, 1, 0.7))
+        h.end()
+
+    def write_log(self, path):
+        """The event log (hits, state changes, feedback) as JSON lines."""
+        def plain(v):
+            if isinstance(v, np.ndarray):
+                return [round(float(x), 4) for x in v]
+            if isinstance(v, tuple):
+                return [plain(x) for x in v]
+            return round(v, 4) if isinstance(v, float) else v
+        with open(path, "w", encoding="utf-8") as f:
+            for e in self.world.events:
+                f.write(json.dumps({k: plain(v) for k, v in e.items()}, ensure_ascii=False) + "\n")
+            for t, kind in self.feedback.log:
+                f.write(json.dumps({"t": round(t, 4), "type": "feedback", "kind": kind}) + "\n")
 
 
 def main():
@@ -192,23 +273,43 @@ def main():
     game = Game()
     shot = os.environ.get("CG_SHOT")
     shot_sec = float(os.environ.get("CG_SHOT_SEC", "1.0"))
-    if shot or os.environ.get("CG_START"):
+    if os.environ.get("CG_AUTO"):                 # demo: the autopilot plays (CG_MISTAKE=wall,bar makes it fail those)
+        game.autopilot = Autopilot(mistakes=[m for m in os.environ.get("CG_MISTAKE", "").split(",") if m])
+    rec = None
+    if os.environ.get("CG_REC"):                  # pipe frames to ffmpeg (30 fps H.264)
+        rec = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                                "-s", f"{W}x{H}", "-r", "30", "-i", "-", "-vf", "vflip",
+                                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "21",
+                                "-movflags", "+faststart", os.environ["CG_REC"]], stdin=subprocess.PIPE)
+        game.sound.log = []                       # record sound events, mixed into the video afterwards
+    fixed_step = bool(shot or rec)
+    if shot or rec or os.environ.get("CG_START"):
         game.start()
     clock = pygame.time.Clock()
-    sim_t, fps_t = 0.0, 0.0
+    sim_t, fps_t, frame, end_t = 0.0, 0.0, 0, None
     print(__doc__)
     running = True
     while running:
         dt = min(clock.tick(60) / 1000.0, 0.05)
-        if shot:
-            dt = 1 / 60                               # fixed step: repeatable screenshots
+        if fixed_step:
+            dt = 1 / 60                           # fixed step: repeatable screenshots and videos
         sim_t += dt
+        game.sound.time = sim_t
         for e in pygame.event.get():
             if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
                 running = False
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_SPACE:
                     game.start()
+                elif e.key == pygame.K_r:
+                    game.reset()
+                elif e.key == pygame.K_b:
+                    game.viz.show_all = not game.viz.show_all
+                elif e.key == pygame.K_c:
+                    game.feedback.toggle_shake()
+                    game.shake_on = game.feedback.shake_on
+                elif e.key == pygame.K_m:
+                    game.sound.toggle_mute()
                 elif e.key == pygame.K_F12:
                     screenshot(f"shot_{time.strftime('%H%M%S')}.png")
         game.update(dt, pygame.key.get_pressed())
@@ -216,13 +317,31 @@ def main():
         if shot and sim_t >= shot_sec:
             screenshot(shot)
             running = False
+        if rec:
+            frame += 1
+            if frame % 2 == 0:                    # 60 simulation steps/s -> 30 fps video
+                rec.stdin.write(read_frame())
+            if game.world.status in (World.FINISHED, World.OVER):
+                end_t = end_t if end_t is not None else sim_t
+                running = sim_t < end_t + 3.0
         pygame.display.flip()
         fps_t += dt
         if fps_t > 0.5:
             fps_t = 0
-            pygame.display.set_caption(f"Obstacle Marathon | {clock.get_fps():.0f} fps | "
-                                       f"{game.dist:.0f}/{course.LENGTH:.0f} m | "
-                                       f"section {course.section_of(game.dist) + 1}")
+            pygame.display.set_caption(f"Obstacle Marathon | {clock.get_fps():.0f} fps")
+    if os.environ.get("CG_LOG"):
+        game.write_log(os.environ["CG_LOG"])
+    if rec:
+        rec.stdin.close()
+        rec.wait()
+        wav = os.environ["CG_REC"] + ".wav"       # mix the logged sound events and put them into the video
+        game.sound.write_mix(wav, sim_t)
+        tmp = os.environ["CG_REC"] + ".tmp.mp4"
+        os.replace(os.environ["CG_REC"], tmp)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-i", wav, "-c:v", "copy",
+                        "-af", "loudnorm=I=-20:TP=-1.5:LRA=11", "-ar", "44100", "-c:a", "aac", "-b:a", "160k",
+                        "-shortest", "-movflags", "+faststart", os.environ["CG_REC"]], check=True)
+        os.remove(tmp)
     pygame.quit()
 
 
